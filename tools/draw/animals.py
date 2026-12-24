@@ -1,4 +1,4 @@
-"""El zorro, el capibara y los gatos. Para otro pelaje, añade una entrada a `CATS` y a `FOLDERS`."""
+"""El zorro, el mapache, el capibara y los gatos. Para otro pelaje, añade una entrada a `CATS` y a `FOLDERS`."""
 import math
 import base,panda as o
 from base import C,poly,m,outline,ell,low,over,note,zed,centered,export
@@ -68,6 +68,25 @@ def fox_head(c,s,eyes='open',mouth='w'):
     else: closed(c,s,eyes,16)
     c.fill({(x,26) for x in range(25,31)}|{(x,27) for x in range(25,31)}|{(x,28) for x in range(26,30)},s.K);c.fill({(26,26)},(130,120,130,255))
     mouth_(c,s,{(27,29),(28,29),(26,30),(29,30),(25,31),(24,31),(30,31),(31,31),(23,30),(32,30)},mouth,28)
+def coon_head(c,s,eyes='open',mouth='w'):
+    ear=ell(13.5,10.5,4.9,5.6,2.2);inn=ell(13.9,11.2,2.7,3.4,2.2);ruff=poly([(9,24),(6.4,27.5),(12,31.5),(20,34)])
+    H=ell(27.5,21.6,18.6,12.4,2.15)|ruff|m(ruff)
+    for f in(ID,m): put(c,f(ear),s.W,s.K);c.fill(f(inn),s.K2)
+    face(c,s,H)
+    # antifaz oscuro con borde claro por arriba, franja en la frente y hocico claro
+    c.fill({p for f in(ID,m) for p in f(poly([(8,25),(10.5,17),(15,13.5),(22,14.5),(26,19),(26,22),(20,29),(9,29.5)]))}&H,s.W)
+    mask={p for f in(ID,m) for p in f(poly([(8,24),(12,18.5),(16,16),(22,16.8),(25.6,21),(24.6,24.6),(20,27),(14,28.6),(8,28)]))}&H
+    c.fill(mask,s.M);c.fill({p for p in H if abs(p[0]-27.5)<1.6 and p[1]<21},s.M)
+    c.fill(ell(27.5,28.4,6.8,4.4,2.3)&H,s.W);c.fill({p for p in H if p[1]>=30 and abs(p[0]-27.5)<17},s.W)
+    c.fill({p for p in H if p[1]>=30 and abs(p[0]-27.5)<17 and (p[0],p[1]+2) not in H},s.S)
+    k=-1 if eyes=='left' else 0
+    if eyes in('open','left'):
+        for f in(ID,m): c.fill(f(ell(18.5,21.5,2.7,3.3,2.4)),s.K)
+        for x in(17+k,36+k): c.fill({(x,19),(x+1,19),(x,20),(x+1,20)},WH)
+        for x in(20+k,37+k): c.g[(x,23)]=s.N
+    else: closed(c,s,eyes,16)
+    c.fill({(x,25) for x in range(26,30)}|{(x,26) for x in range(25,31)}|{(x,27) for x in range(26,30)},s.K);c.g[(26,26)]=(130,126,140,255)
+    mouth_(c,s,{(27,28),(28,28),(26,29),(29,29),(25,30),(24,30),(30,30),(31,30),(23,29),(32,29)},mouth,27)
 def capy_head(c,s,eyes='open',mouth='w',fruit=True):
     for f in(ID,m):
         e=ell(13.5,11.5,3.6,3.4);put(c,f(e),s.N,s.K);c.fill(f(ell(13.8,12.2,1.8,1.8)),s.K2)
@@ -90,6 +109,7 @@ def orange(c,s):
 def socks(col,y=43): return lambda part,p,z: col if part=='foot' or part=='arm' and p[1]>=y else None
 FOX=sp(K='2a1210',K2='3a2020',B='ee7a30',N='c4561f',W='fff6ea',S='e6cfc0',inn='ffd9c0',pat=socks(h('3f2624')),head=fox_head)
 CAP=sp(K='2c1a12',K2='6b4630',B='b67c4c',N='8c5a36',W='d3a06c',S='bd8855',muz='9c6840',lid='8c5a36',P='d98a6a',pat=lambda part,p,z:h('7a4e30') if part=='foot' and z=='N' else None,head=capy_head)
+COON=sp(K='17141f',K2='4a4654',M='4b4656',B='8f919f',N='6c6e7e',W='f1f0f4',S='c9c8d4',pat=socks(h('47424f'),44),head=coon_head)
 def tabby(col):
     def pat(part,p,z):
         x=min(p[0],55-p[0]);y=p[1]
@@ -123,13 +143,15 @@ CATS=dict(
 )
 CATS['calico'].ear,CATS['calico'].ear2=ORG,BLK
 DARKF,DARKS=h('3f2624'),h('5a3c34');TB=dict(naranja=h('c4601c'),gris=h('5c5e70'));LT=h('fbfaf8')
-FOX.mouth=FOX.K;CAP.mouth=CAP.K
+COON.mouth=COON.K;FOX.mouth=FOX.K;CAP.mouth=CAP.K
+COON.paw=lambda d,r:h('47424f') if d>7 else None
 FOX.paw=lambda d,r:DARKF if d>6 else None
 CAP.paw=None
 CATS['siames'].paw=lambda d,r:DARKS if d>5 else None
 CATS['esmoquin'].paw=lambda d,r:LT if d>8 else None
 CATS['calico'].paw=lambda d,r:(ORG if d<5 else None) if r else (BLK if 4<d<9 else None)
 for k in TB: CATS[k].paw=lambda d,r,col=TB[k]: col if 5<=d<6 or 8.5<=d<9.5 else None
+COON.tcol=lambda t:COON.M if min(9,int(t*10))%2 else None
 FOX.tcol=lambda t:FOX.W if t>.72 else None
 CAP.tcol=None
 CATS['siames'].tcol=lambda t:DARKS
@@ -156,7 +178,7 @@ def paint_tail(c,s,T):
 FT=lambda t:2.6*(1-t)**2+2*8.2*t*(1-t)+1.2*t*t
 def tail(c,s,w=0):
     if s is CAP: return
-    if s is FOX: T=tubet([(41,54),(53,57),(50+w*.4,44),(48.5+w,33)],FT)
+    if s in(FOX,COON): T=tubet([(41,54),(53,57),(50+w*.4,44),(48.5+w,33)],FT)
     else: T=tubet([(41,55.5),(55,57),(52.5,45),(44.5-w,40),(51.5+w,32)],lambda t:2.4-.6*t)
     paint_tail(c,s,T)
 def recol(s,part,g):
@@ -250,11 +272,11 @@ def asleep(s,up,z):
     if s is CATS['calico']: c.fill({p for p in b if p[0]<14},BLK);c.fill({p for p in b if p[0]>44},ORG)
     if s in(CATS['naranja'],CATS['gris']): c.fill({p for p in b if p[0]%4==0 and (p[0]<12 or p[0]>43)},TB['gris' if s is CATS['gris'] else 'naranja'])
     head(c,s,0,23-up,'sleep','small')
-    paw=s.paw(9.5,False) if s.paw else None;paw=paw if s in(FOX,CATS['siames'],CATS['esmoquin']) else None
+    paw=s.paw(9.5,False) if s.paw else None;paw=paw if s in(FOX,COON,CATS['siames'],CATS['esmoquin']) else None
     for f in(ID,m):
         w=f(ell(12.5,55,6,2.6,2.4));put(c,w,paw or s.B,s.K);c.fill({p for p in w if p[1]>56},paw or s.N)
     # la cola lo tapa por delante
-    if s is FOX: paint_tail(c,s,tubet([(51,44),(58,58),(34,57),(11,54)],lambda t:2+12*t*(1-t)*.8+1.0*t))
+    if s in(FOX,COON): paint_tail(c,s,tubet([(51,44),(58,58),(34,57),(11,54)],lambda t:2+12*t*(1-t)*.8+1.0*t))
     elif s is not CAP: paint_tail(c,s,tubet([(51,47),(58,58),(40,57.5),(24,56)],lambda t:2.1-.4*t))
     for t in z:over(c,t,WH)
     return fin(c,s)
@@ -271,8 +293,8 @@ def build(s):
     GM=[game(s,-1,0,music=True,w=1),game(s,0,1,l=1,music=True,w=-2,notes=[(49,1)] if cap else [(25,1)]),game(s,1,0,music=True,w=-4),game(s,0,1,r=1,music=True,w=-2,notes=[(1,1)] if cap else [(26,1)])]
     return [AW,SL,DA,WA,GA,GM]
 # carpeta de cada uno en `characters`
-FOLDERS=dict(fox=FOX,capybara=CAP,cat_black=CATS['negro'],cat_orange=CATS['naranja'],cat_siamese=CATS['siames'],cat_tuxedo=CATS['esmoquin'],cat_calico=CATS['calico'],cat_gray=CATS['gris'])
+FOLDERS=dict(raccoon=COON,fox=FOX,capybara=CAP,cat_black=CATS['negro'],cat_orange=CATS['naranja'],cat_siamese=CATS['siames'],cat_tuxedo=CATS['esmoquin'],cat_calico=CATS['calico'],cat_gray=CATS['gris'])
 if __name__=='__main__':
     for folder,s in FOLDERS.items():
-        animations=build(s);i=C();head(i,s);size=44 if s is FOX else 38
+        animations=build(s);i=C();head(i,s);size=44 if s in(FOX,COON) else 38
         export(folder,animations,centered(i,size),size)
