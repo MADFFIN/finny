@@ -1,6 +1,6 @@
 use crate::{
     autostart,
-    character::Character,
+    character::{self, Character},
     config::Config,
     game, media,
     music::Rules,
@@ -10,15 +10,23 @@ use crate::{
     tray,
 };
 use std::{
-    cell::{Cell, OnceCell},
-    path::PathBuf,
+    cell::{Cell, OnceCell, RefCell},
+    error::Error,
+    fs,
+    path::{Path, PathBuf},
     time::Duration,
 };
 use windows::{
     Win32::{
-        Foundation::*, Graphics::Gdi::*, System::LibraryLoader::GetModuleHandleW,
-        System::SystemInformation::GetTickCount, UI::Accessibility::*, UI::HiDpi::*,
-        UI::Input::KeyboardAndMouse::*, UI::WindowsAndMessaging::*,
+        Foundation::*,
+        Graphics::Gdi::*,
+        System::LibraryLoader::GetModuleHandleW,
+        System::SystemInformation::GetTickCount,
+        UI::Accessibility::*,
+        UI::HiDpi::*,
+        UI::Input::KeyboardAndMouse::*,
+        UI::Shell::{NIM_ADD, NIM_MODIFY},
+        UI::WindowsAndMessaging::*,
     },
     core::{Result, w},
 };
@@ -34,7 +42,12 @@ const TIMER_GAME: usize = 3;
 const WM_SOUND: u32 = WM_APP + 2;
 
 struct App {
-    character: Character,
+    character: RefCell<Character>,
+    /// Carpeta con todos los personajes.
+    characters: PathBuf,
+    /// Donde se recuerda el personaje elegido.
+    character_file: PathBuf,
+    scale: usize,
     sleep_after: Duration,
     state: Cell<State>,
     frame: Cell<usize>,
@@ -42,7 +55,6 @@ struct App {
     games: game::Rules,
     gaming: Cell<bool>,
     hwnd: Cell<HWND>,
-    icon: Vec<u8>,
     position_file: PathBuf,
     /// Dónde lo dejó el usuario; `None` si nunca lo ha movido.
     saved: Cell<Option<POINT>>,
@@ -57,18 +69,20 @@ thread_local! {
 }
 
 /// Crea la ventana de Finny y atiende sus mensajes hasta que se cierra.
-pub fn run(
-    character: Character,
-    config: Config,
-    icon: Vec<u8>,
-    position_file: PathBuf,
-) -> Result<()> {
+pub fn run(config: Config, root: &Path) -> std::result::Result<(), Box<dyn Error>> {
+    let characters = root.join("characters");
+    let character_file = root.join("character.txt");
+    let position_file = root.join("position.txt");
+    let character = Character::load_saved(&characters, &character_file, config.scale)?;
     unsafe {
         let first = &character.animation(State::Awake).frames[0];
         let (width, height) = (first.width as i32, first.height as i32);
         let saved = position::load(&position_file);
         let app = App {
-            character,
+            character: RefCell::new(character),
+            characters,
+            character_file,
+            scale: config.scale,
             sleep_after: config.sleep_after(),
             state: Cell::new(State::Awake),
             frame: Cell::new(0),
@@ -76,7 +90,6 @@ pub fn run(
             games: config.games,
             gaming: Cell::new(false),
             hwnd: Cell::default(),
-            icon,
             saved: Cell::new(saved),
             position_file,
             grab: Cell::new(None),
@@ -96,7 +109,7 @@ pub fn run(
             ..Default::default()
         };
         if RegisterClassW(&class) == 0 {
-            return Err(windows::core::Error::from_thread());
+            return Err(windows::core::Error::from_thread().into());
         }
 
         let start = home(saved, width, height)?;
@@ -120,7 +133,7 @@ pub fn run(
             app.gaming.set(game_in_front(app));
             show_frame(hwnd, app, 0);
             update_state(hwnd, app);
-            tray::add(hwnd, &app.icon);
+            tray::set_icon(hwnd, &app.character.borrow().icon, NIM_ADD);
         });
         let _ = ShowWindow(hwnd, SW_SHOWNOACTIVATE);
         watch_sound(hwnd, config.music);
@@ -140,6 +153,51 @@ pub fn run(
             DispatchMessageW(&msg);
         }
         Ok(())
+    }
+}
+
+/// Cambia de personaje al momento y lo recuerda para la próxima vez.
+unsafe fn switch_character(
+    hwnd: HWND,
+    app: &App,
+    id: &str,
+) -> std::result::Result<(), Box<dyn Error>> {
+    let character = Character::load(&app.characters.join(id), app.scale)?;
+    unsafe {
+        tray::set_icon(hwnd, &character.icon, NIM_MODIFY);
+        app.character.replace(character);
+        show_frame(hwnd, app, 0);
+        // Puede tener otro tamaño: que siga entero en su sitio.
+        go_home(hwnd, app)?;
+    }
+    fs::write(&app.character_file, id).map_err(|e| format!("No puedo recordarlo: {e}").into())
+}
+
+/// Abre el menú de la bandeja y hace lo que se elija.
+unsafe fn open_menu(hwnd: HWND, app: &App) {
+    unsafe {
+        let characters = character::list(&app.characters);
+        let current = app.character.borrow().id.clone();
+        let autostart = autostart::is_enabled();
+        match tray::show_menu(hwnd, &characters, &current, autostart) {
+            Ok(Some(tray::Choice::Character(index))) => {
+                let Some(entry) = characters.get(index).filter(|c| c.id != current) else {
+                    return;
+                };
+                if let Err(error) = switch_character(hwnd, app, &entry.id) {
+                    show_error(&format!("Problema con «{}»: {error}", entry.name));
+                }
+            }
+            Ok(Some(tray::Choice::Autostart)) => {
+                if let Err(error) = autostart::set(!autostart) {
+                    show_error(&format!("No puedo cambiar el arranque: {error}"));
+                }
+            }
+            Ok(Some(tray::Choice::Exit)) => {
+                let _ = DestroyWindow(hwnd);
+            }
+            Ok(None) | Err(_) => {}
+        }
     }
 }
 
@@ -223,7 +281,8 @@ unsafe fn bottom_right(width: i32, height: i32) -> Result<POINT> {
 
 /// Dibuja un fotograma de la animación actual y programa el siguiente.
 unsafe fn show_frame(hwnd: HWND, app: &App, index: usize) {
-    let animation = app.character.animation(app.state.get());
+    let character = app.character.borrow();
+    let animation = character.animation(app.state.get());
     let index = index % animation.frames.len();
     app.frame.set(index);
     unsafe {
@@ -440,18 +499,7 @@ extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM)
             WM_DPICHANGED => {}
             tray::WM_TRAY => {
                 if matches!(lparam.0 as u32, WM_LBUTTONUP | WM_RBUTTONUP) {
-                    let autostart = autostart::is_enabled();
-                    match tray::show_menu(hwnd, autostart) {
-                        Ok(Some(tray::Choice::Autostart)) => {
-                            if let Err(error) = autostart::set(!autostart) {
-                                show_error(&format!("No puedo cambiar el arranque: {error}"));
-                            }
-                        }
-                        Ok(Some(tray::Choice::Exit)) => {
-                            let _ = DestroyWindow(hwnd);
-                        }
-                        Ok(None) | Err(_) => {}
-                    }
+                    with_app(|app| open_menu(hwnd, app));
                 }
             }
             WM_DESTROY => {
@@ -461,7 +509,7 @@ extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM)
             _ => {
                 with_app(|app| {
                     if msg == app.taskbar_created {
-                        tray::add(hwnd, &app.icon);
+                        tray::set_icon(hwnd, &app.character.borrow().icon, NIM_ADD);
                     }
                 });
                 return DefWindowProcW(hwnd, msg, wparam, lparam);

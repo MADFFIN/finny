@@ -20,6 +20,7 @@ Una mascota de escritorio en pixel art que reacciona a lo que pasa en el PC. El 
 | Estados | Por orden: jugando (con cascos si suena música), bailando con música, viendo un vídeo si se reproduce otra cosa, dormido tras 5 minutos inactivo y, si no, despierto |
 | Tiempo para dormirse | 5 minutos, configurable |
 | Navegador | Prudente: solo baila con señales claras de música. Listas ampliables en la configuración |
+| Personajes | Panda (el inicial) y ajolote. Se cambian al momento desde el menú de la bandeja y se recuerda en `character.txt` |
 | Salir | Icono en la bandeja del sistema |
 | Arranque con Windows | Opcional, desde el menú de la bandeja. Usa la clave `Run` del usuario, sin permisos de administrador |
 | Abrirlo dos veces | La segunda copia se cierra sola |
@@ -36,7 +37,7 @@ Una mascota de escritorio en pixel art que reacciona a lo que pasa en el PC. El 
 - **Estado:** una función pura que decide según música e inactividad. Ahí se añadirán juegos y vídeos.
 - **Música:** eventos de `GlobalSystemMediaTransportControlsSessionManager`.
 - **Inactividad:** `GetLastInputInfo` con un temporizador calculado para el momento de dormirse. Dormido, se consulta una vez por segundo.
-- **Personajes:** una carpeta por personaje en `characters/`, con sus PNG y un `character.toml`.
+- **Personajes:** una carpeta por personaje en `characters/`, con sus PNG, su `icon.png` y un `character.toml` con el nombre que sale en el menú. La lista se lee de la carpeta al abrir el menú: para añadir uno basta con copiar su carpeta. Si el elegido falla al arrancar, sale el panda.
 
 ## Regla de la música
 
@@ -93,3 +94,4 @@ Objetivo: menos de 20 MB de RAM y cerca del 0 % de CPU en reposo. Se mide en cad
 - Sueño: se durmió a los 300,3 s de inactividad y despertó 0,94 s después de volver.
 - FPS en Minecraft: el usuario no notó diferencia. No se midió con precisión.
 - Con vídeo o jugando: 0 ms de CPU en 30 y 20 s; entre 22 y 23 MB de RAM en total.
+- Tras 16 cambios de personaje: misma memoria propia (5,9 MB) y ningún objeto gráfico perdido. Abrir el menú sube la RAM total a unos 27 MB.

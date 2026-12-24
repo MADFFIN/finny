@@ -1,8 +1,15 @@
 use crate::{config::read_toml, sprite::Sprite, state::State};
 use serde::Deserialize;
-use std::{error::Error, path::Path};
+use std::{error::Error, fs, path::Path};
+
+/// El que sale la primera vez, o si el elegido ya no se puede cargar.
+const DEFAULT: &str = "panda";
 
 pub struct Character {
+    /// Nombre de su carpeta.
+    pub id: String,
+    /// `icon.png` tal cual, para la bandeja.
+    pub icon: Vec<u8>,
     awake: Animation,
     asleep: Animation,
     dancing: Animation,
@@ -19,6 +26,7 @@ pub struct Animation {
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct CharacterFile {
+    name: String,
     awake: AnimationFile,
     asleep: AnimationFile,
     dancing: AnimationFile,
@@ -34,10 +42,55 @@ struct AnimationFile {
     durations_ms: Vec<u32>,
 }
 
+/// Un personaje de la carpeta `characters`, sin cargar sus dibujos.
+pub struct Entry {
+    pub id: String,
+    pub name: String,
+}
+
+/// Personajes instalados, por orden alfabético.
+pub fn list(characters: &Path) -> Vec<Entry> {
+    let mut entries: Vec<Entry> = fs::read_dir(characters)
+        .into_iter()
+        .flatten()
+        .flatten()
+        .filter_map(|dir| {
+            let file = dir.path().join("character.toml");
+            let id = dir.file_name().into_string().ok()?;
+            // Con un error en el archivo sale igualmente: al elegirlo se verá qué falla.
+            file.is_file().then(|| Entry {
+                name: read_toml(&file).map_or_else(|_| id.clone(), |file: CharacterFile| file.name),
+                id,
+            })
+        })
+        .collect();
+    entries.sort_by_key(|entry| entry.name.to_lowercase());
+    entries
+}
+
 impl Character {
+    /// Carga el elegido la última vez o, si falla, el de siempre.
+    pub fn load_saved(
+        characters: &Path,
+        choice: &Path,
+        scale: usize,
+    ) -> Result<Self, Box<dyn Error>> {
+        let id = fs::read_to_string(choice).unwrap_or_default();
+        if let Some(entry) = list(characters).iter().find(|entry| entry.id == id.trim()) {
+            match Self::load(&characters.join(&entry.id), scale) {
+                Ok(character) => return Ok(character),
+                Err(error) => eprintln!("no se pudo cargar «{}»: {error}", entry.id),
+            }
+        }
+        Self::load(&characters.join(DEFAULT), scale)
+    }
+
     pub fn load(dir: &Path, scale: usize) -> Result<Self, Box<dyn Error>> {
         let file: CharacterFile = read_toml(&dir.join("character.toml"))?;
         let character = Self {
+            id: dir.file_name().unwrap_or_default().to_string_lossy().into(),
+            icon: fs::read(dir.join("icon.png"))
+                .map_err(|e| format!("No puedo leer icon.png: {e}"))?,
             awake: Animation::load(dir, file.awake, scale)?,
             asleep: Animation::load(dir, file.asleep, scale)?,
             dancing: Animation::load(dir, file.dancing, scale)?,
@@ -91,23 +144,47 @@ impl Animation {
 mod tests {
     use super::*;
 
+    fn characters() -> std::path::PathBuf {
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("characters")
+    }
+
     #[test]
-    fn loads_the_panda() {
-        let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("characters/panda");
-        let panda = Character::load(&dir, 2).unwrap();
-        for state in [
-            State::Awake,
-            State::Asleep,
-            State::Dancing,
-            State::Watching,
-            State::Gaming,
-            State::GamingWithMusic,
-        ] {
-            for frame in &panda.animation(state).frames {
-                assert_eq!((frame.width, frame.height), (112, 120));
-                assert_eq!(frame.pixels.len(), 112 * 120);
-                assert_eq!(frame.pixels[0], 0, "la esquina debe ser transparente");
+    fn lists_characters_by_name() {
+        let names: Vec<_> = list(&characters()).into_iter().map(|c| c.name).collect();
+        assert_eq!(names, ["Ajolote", "Panda"]);
+    }
+
+    #[test]
+    fn loads_every_character() {
+        for entry in list(&characters()) {
+            let character = Character::load(&characters().join(&entry.id), 2).unwrap();
+            assert_eq!(character.id, entry.id);
+            for state in [
+                State::Awake,
+                State::Asleep,
+                State::Dancing,
+                State::Watching,
+                State::Gaming,
+                State::GamingWithMusic,
+            ] {
+                for frame in &character.animation(state).frames {
+                    assert_eq!((frame.width, frame.height), (112, 120));
+                    assert_eq!(frame.pixels.len(), 112 * 120);
+                    assert_eq!(frame.pixels[0], 0, "la esquina debe ser transparente");
+                }
             }
         }
+    }
+
+    #[test]
+    fn remembers_the_choice_or_falls_back_to_the_panda() {
+        let file = std::env::temp_dir().join(format!("finny-character-{}.txt", std::process::id()));
+        let load = || Character::load_saved(&characters(), &file, 1).unwrap().id;
+        assert_eq!(load(), "panda");
+        fs::write(&file, "axolotl\n").unwrap();
+        assert_eq!(load(), "axolotl");
+        fs::write(&file, "../characters/axolotl").unwrap();
+        assert_eq!(load(), "panda");
+        fs::remove_file(&file).unwrap();
     }
 }

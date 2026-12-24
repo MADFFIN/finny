@@ -2,6 +2,9 @@
 # `durations_ms` lleva un número por fotograma: cuántos milisegundos se ve.
 # Todos los fotogramas del personaje deben medir lo mismo.
 # `icon.png` es el icono de la bandeja.
+# `name` es el nombre que sale en el menú de la bandeja.
+
+name = "Panda"
 
 [awake]
 image = "awake.png"

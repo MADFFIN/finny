@@ -13,7 +13,7 @@ mod state;
 mod tray;
 mod window;
 
-use std::{env, error::Error, fs};
+use std::{env, error::Error};
 use windows::{
     Win32::{
         Foundation::{ERROR_ALREADY_EXISTS, GetLastError},
@@ -59,11 +59,7 @@ fn start() -> Result<(), Box<dyn Error>> {
         return Ok(());
     }
 
-    let dir = root.join("characters/panda");
-    let character = character::Character::load(&dir, config.scale)?;
-    let icon =
-        fs::read(dir.join("icon.png")).map_err(|e| format!("No puedo leer icon.png: {e}"))?;
-    // shortcut: se guarda junto a `characters`, pasar a %APPDATA% si hay instalador en Archivos de programa
-    window::run(character, config, icon, root.join("position.txt"))?;
+    // shortcut: lo que recuerda se guarda junto a `characters`, pasar a %APPDATA% si hay instalador en Archivos de programa
+    window::run(config, root)?;
     Ok(())
 }
