@@ -1,0 +1,34 @@
+# Ajustes de Finny. Los cambios se aplican al volver a abrirlo.
+
+# Tamaño: cuántos píxeles de pantalla ocupa cada píxel del dibujo (1 a 16).
+scale = 4
+
+# Minutos sin tocar el teclado ni el ratón hasta que se duerme. Admite decimales.
+sleep_after_minutes = 5
+
+# Cómo reconocer música en el navegador. Finny baila si la canción trae álbum
+# (YouTube Music) o si se cumple algo de esto. Da igual mayúsculas o minúsculas.
+# Para ver qué envía cada página: cargo run -- --diagnose
+[music]
+
+# Canales de YouTube que siempre son música, con su nombre exacto.
+# Ejemplo: channels = ["Tiësto", "Bizarrap"]
+channels = []
+
+# Si el título contiene algo de esto, es música.
+title_words = [
+    "official music video",
+    "official video",
+    "official audio",
+    "official lyric",
+    "lyric video",
+    "lyrics",
+    "video oficial",
+    "audio oficial",
+    "videoclip",
+    "con letra",
+    "visualizer",
+]
+
+# Si el título contiene algo de esto, no es música. Manda sobre las dos listas anteriores.
+not_music_words = ["reaction", "reacción", "reacciona", "tutorial"]

@@ -1,0 +1,119 @@
+use std::{error::Error, fs::File, io::BufReader, path::Path};
+
+/// Imagen lista para `UpdateLayeredWindow`: 0xAARRGGBB con el color premultiplicado por el alfa.
+pub struct Sprite {
+    pub width: usize,
+    pub height: usize,
+    pub pixels: Vec<u32>,
+}
+
+impl Sprite {
+    /// Carga un PNG con `count` fotogramas iguales en fila.
+    pub fn load_strip(
+        path: &Path,
+        count: usize,
+        scale: usize,
+    ) -> Result<Vec<Self>, Box<dyn Error>> {
+        let mut decoder = png::Decoder::new(BufReader::new(File::open(path)?));
+        decoder.set_transformations(
+            png::Transformations::normalize_to_color8() | png::Transformations::ALPHA,
+        );
+        let mut reader = decoder.read_info()?;
+        let mut data = vec![
+            0;
+            reader
+                .output_buffer_size()
+                .ok_or("imagen demasiado grande")?
+        ];
+        let info = reader.next_frame(&mut data)?;
+        data.truncate(info.buffer_size());
+
+        let pixels: Vec<u32> = match info.color_type {
+            png::ColorType::Rgba => data
+                .as_chunks::<4>()
+                .0
+                .iter()
+                .map(|p| premultiply(p[0], p[1], p[2], p[3]))
+                .collect(),
+            // Algunos editores guardan en escala de grises un dibujo en blanco y negro.
+            png::ColorType::GrayscaleAlpha => data
+                .as_chunks::<2>()
+                .0
+                .iter()
+                .map(|p| premultiply(p[0], p[0], p[0], p[1]))
+                .collect(),
+            other => return Err(format!("formato de color no admitido: {other:?}").into()),
+        };
+
+        let (width, height) = (info.width as usize, info.height as usize);
+        if count == 0 || !width.is_multiple_of(count) {
+            return Err(
+                format!("{width} píxeles de ancho no se reparten en {count} fotogramas").into(),
+            );
+        }
+        Ok((0..count)
+            .map(|index| Self {
+                width: width / count * scale,
+                height: height * scale,
+                pixels: upscale(&frame(&pixels, width, count, index), width / count, scale),
+            })
+            .collect())
+    }
+}
+
+/// Recorta el fotograma `index` de una tira de `count`.
+fn frame(pixels: &[u32], width: usize, count: usize, index: usize) -> Vec<u32> {
+    let frame_width = width / count;
+    pixels
+        .chunks_exact(width)
+        .flat_map(|row| &row[index * frame_width..][..frame_width])
+        .copied()
+        .collect()
+}
+
+fn premultiply(r: u8, g: u8, b: u8, a: u8) -> u32 {
+    let mul = |c: u8| (c as u32 * a as u32 + 127) / 255;
+    (a as u32) << 24 | mul(r) << 16 | mul(g) << 8 | mul(b)
+}
+
+fn upscale(pixels: &[u32], width: usize, scale: usize) -> Vec<u32> {
+    pixels
+        .chunks_exact(width)
+        .flat_map(|row| std::iter::repeat_n(row, scale))
+        .flat_map(|row| row.iter().flat_map(|&p| std::iter::repeat_n(p, scale)))
+        .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn premultiplies_color_by_alpha() {
+        assert_eq!(premultiply(255, 128, 0, 255), 0xFFFF8000);
+        assert_eq!(premultiply(255, 128, 0, 128), 0x80804000);
+        assert_eq!(premultiply(255, 255, 255, 0), 0);
+    }
+
+    #[test]
+    fn upscales_without_mixing_pixels() {
+        assert_eq!(
+            upscale(&[1, 2, 3, 4], 2, 2),
+            [1, 1, 2, 2, 1, 1, 2, 2, 3, 3, 4, 4, 3, 3, 4, 4]
+        );
+    }
+
+    #[test]
+    fn cuts_frames_from_a_strip() {
+        let strip = [1, 2, 3, 4, 5, 6, 7, 8]; // dos filas, dos fotogramas de 2×2
+        assert_eq!(frame(&strip, 4, 2, 0), [1, 2, 5, 6]);
+        assert_eq!(frame(&strip, 4, 2, 1), [3, 4, 7, 8]);
+    }
+
+    #[test]
+    fn rejects_a_strip_that_does_not_divide_evenly() {
+        let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("characters/panda/awake.png");
+        assert!(Sprite::load_strip(&path, 3, 1).is_err());
+        assert!(Sprite::load_strip(&path, 0, 1).is_err());
+    }
+}

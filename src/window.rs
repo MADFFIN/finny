@@ -1,0 +1,404 @@
+use crate::{
+    character::Character,
+    config::Config,
+    media,
+    music::Rules,
+    position,
+    sprite::Sprite,
+    state::{self, State},
+    tray,
+};
+use std::{
+    cell::{Cell, OnceCell},
+    path::PathBuf,
+    time::Duration,
+};
+use windows::{
+    Win32::{
+        Foundation::*, Graphics::Gdi::*, System::LibraryLoader::GetModuleHandleW,
+        System::SystemInformation::GetTickCount, UI::HiDpi::*, UI::Input::KeyboardAndMouse::*,
+        UI::WindowsAndMessaging::*,
+    },
+    core::{Result, w},
+};
+
+/// Pasa al siguiente fotograma.
+const TIMER_FRAME: usize = 1;
+/// Mira si toca dormirse o despertar.
+const TIMER_IDLE: usize = 2;
+
+/// Llega del hilo multimedia cuando empieza o para la música (`wparam` es 1 o 0).
+const WM_MUSIC: u32 = WM_APP + 2;
+
+struct App {
+    character: Character,
+    sleep_after: Duration,
+    state: Cell<State>,
+    frame: Cell<usize>,
+    music: Cell<bool>,
+    icon: Vec<u8>,
+    position_file: PathBuf,
+    /// Dónde lo dejó el usuario; `None` si nunca lo ha movido.
+    saved: Cell<Option<POINT>>,
+    /// Punto del recuadro por el que está agarrado mientras se arrastra.
+    grab: Cell<Option<POINT>>,
+    /// Mensaje que manda el Explorador al (re)iniciarse.
+    taskbar_created: u32,
+}
+
+thread_local! {
+    static APP: OnceCell<App> = const { OnceCell::new() };
+}
+
+/// Crea la ventana de Finny y atiende sus mensajes hasta que se cierra.
+pub fn run(
+    character: Character,
+    config: Config,
+    icon: Vec<u8>,
+    position_file: PathBuf,
+) -> Result<()> {
+    unsafe {
+        let first = &character.animation(State::Awake).frames[0];
+        let (width, height) = (first.width as i32, first.height as i32);
+        let saved = position::load(&position_file);
+        let app = App {
+            character,
+            sleep_after: config.sleep_after(),
+            state: Cell::new(State::Awake),
+            frame: Cell::new(0),
+            music: Cell::new(false),
+            icon,
+            saved: Cell::new(saved),
+            position_file,
+            grab: Cell::new(None),
+            taskbar_created: RegisterWindowMessageW(w!("TaskbarCreated")),
+        };
+        APP.with(|cell| cell.set(app).ok().expect("run se llama una sola vez"));
+
+        // Sin esto Windows reescala la ventana y los píxeles salen borrosos.
+        SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2)?;
+
+        let instance = GetModuleHandleW(None)?.into();
+        let class = WNDCLASSW {
+            lpfnWndProc: Some(wndproc),
+            hInstance: instance,
+            hCursor: LoadCursorW(None, IDC_ARROW)?,
+            lpszClassName: w!("Finny"),
+            ..Default::default()
+        };
+        if RegisterClassW(&class) == 0 {
+            return Err(windows::core::Error::from_thread());
+        }
+
+        let start = home(saved, width, height)?;
+        let hwnd = CreateWindowExW(
+            // NOACTIVATE: nunca roba el foco. TOOLWINDOW: no sale en la barra de tareas ni en Alt+Tab.
+            WS_EX_LAYERED | WS_EX_TOPMOST | WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW,
+            w!("Finny"),
+            w!("Finny"),
+            WS_POPUP,
+            start.x,
+            start.y,
+            width,
+            height,
+            None,
+            None,
+            Some(instance),
+            None,
+        )?;
+        with_app(|app| {
+            show_frame(hwnd, app, 0);
+            update_state(hwnd, app);
+            tray::add(hwnd, &app.icon);
+        });
+        let _ = ShowWindow(hwnd, SW_SHOWNOACTIVATE);
+        watch_music(hwnd, config.music);
+
+        let mut msg = MSG::default();
+        while GetMessageW(&mut msg, None, 0, 0).0 > 0 {
+            DispatchMessageW(&msg);
+        }
+        Ok(())
+    }
+}
+
+/// Sitio de Finny: donde lo dejó el usuario o, si ese monitor ya no está, la esquina.
+unsafe fn home(saved: Option<POINT>, width: i32, height: i32) -> Result<POINT> {
+    if let Some(p) = saved {
+        let rect = RECT {
+            left: p.x,
+            top: p.y,
+            right: p.x + width,
+            bottom: p.y + height,
+        };
+        let monitor = unsafe { MonitorFromRect(&rect, MONITOR_DEFAULTTONULL) };
+        if !monitor.is_invalid() {
+            return Ok(position::clamp(rect, unsafe { monitor_area(monitor) }));
+        }
+    }
+    unsafe { bottom_right(width, height) }
+}
+
+unsafe fn monitor_area(monitor: HMONITOR) -> RECT {
+    let mut info = MONITORINFO {
+        cbSize: size_of::<MONITORINFO>() as u32,
+        ..Default::default()
+    };
+    let _ = unsafe { GetMonitorInfoW(monitor, &mut info) };
+    info.rcMonitor
+}
+
+unsafe fn move_to(hwnd: HWND, p: POINT) {
+    let flags = SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE;
+    let _ = unsafe { SetWindowPos(hwnd, None, p.x, p.y, 0, 0, flags) };
+}
+
+unsafe fn go_home(hwnd: HWND, app: &App) -> Result<()> {
+    unsafe {
+        let mut rect = RECT::default();
+        GetWindowRect(hwnd, &mut rect)?;
+        let (width, height) = (rect.right - rect.left, rect.bottom - rect.top);
+        move_to(hwnd, home(app.saved.get(), width, height)?);
+        Ok(())
+    }
+}
+
+/// Al soltarlo: que quede entero en un monitor y, si se ha movido, recordar el sitio.
+unsafe fn drop_here(hwnd: HWND, app: &App) -> Result<()> {
+    unsafe {
+        let mut rect = RECT::default();
+        GetWindowRect(hwnd, &mut rect)?;
+        let monitor = MonitorFromRect(&rect, MONITOR_DEFAULTTONEAREST);
+        let p = position::clamp(rect, monitor_area(monitor));
+        move_to(hwnd, p);
+        // Un clic sin arrastrar no debe fijar la posición.
+        let (width, height) = (rect.right - rect.left, rect.bottom - rect.top);
+        if p != home(app.saved.get(), width, height)? {
+            app.saved.set(Some(p));
+            if let Err(error) = position::save(&app.position_file, p) {
+                eprintln!("no se pudo guardar la posición: {error}");
+            }
+        }
+        Ok(())
+    }
+}
+
+/// Esquina inferior derecha del monitor principal, sin tapar una barra de tareas fija.
+unsafe fn bottom_right(width: i32, height: i32) -> Result<POINT> {
+    let mut area = RECT::default();
+    unsafe {
+        SystemParametersInfoW(
+            SPI_GETWORKAREA,
+            0,
+            Some(&raw mut area as _),
+            Default::default(),
+        )?
+    };
+    Ok(POINT {
+        x: area.right - width,
+        y: area.bottom - height,
+    })
+}
+
+/// Dibuja un fotograma de la animación actual y programa el siguiente.
+unsafe fn show_frame(hwnd: HWND, app: &App, index: usize) {
+    let animation = app.character.animation(app.state.get());
+    let index = index % animation.frames.len();
+    app.frame.set(index);
+    unsafe {
+        if let Err(error) = draw(hwnd, &animation.frames[index]) {
+            eprintln!("no se pudo dibujar: {error}");
+        }
+        if animation.frames.len() > 1 {
+            SetTimer(Some(hwnd), TIMER_FRAME, animation.durations_ms[index], None);
+        } else {
+            let _ = KillTimer(Some(hwnd), TIMER_FRAME);
+        }
+    }
+}
+
+/// Escucha la música en su propio hilo, para que una aplicación lenta no congele a Finny.
+fn watch_music(hwnd: HWND, rules: Rules) {
+    let hwnd = hwnd.0 as usize; // `HWND` no puede pasar a otro hilo, pero `PostMessageW` sí lo admite
+    std::thread::spawn(move || {
+        let mut last = false;
+        let result = media::watch(|sessions| {
+            let mut playing = media::music_playing(sessions, &rules);
+            if last && !playing && sessions.iter().any(media::is_playing) {
+                // Al cambiar de canción, el álbum llega unas décimas después que el título.
+                std::thread::sleep(Duration::from_millis(500));
+                playing = media::music_playing(sessions, &rules);
+            }
+            if playing != last {
+                last = playing;
+                let hwnd = HWND(hwnd as *mut _);
+                let _ = unsafe {
+                    PostMessageW(Some(hwnd), WM_MUSIC, WPARAM(playing as usize), LPARAM(0))
+                };
+            }
+        });
+        if let Err(error) = result {
+            eprintln!("sin datos de música: {error}");
+        }
+    });
+}
+
+unsafe fn update_state(hwnd: HWND, app: &App) {
+    unsafe {
+        let idle = idle_time();
+        let state = state::decide(app.music.get(), idle, app.sleep_after);
+        if state != app.state.replace(state) {
+            show_frame(hwnd, app, 0);
+        }
+        match state::next_check(state, idle, app.sleep_after) {
+            Some(wait) => {
+                SetTimer(Some(hwnd), TIMER_IDLE, wait.as_millis() as u32, None);
+            }
+            None => {
+                let _ = KillTimer(Some(hwnd), TIMER_IDLE);
+            }
+        }
+    }
+}
+
+/// Tiempo desde la última vez que se usó el teclado o el ratón.
+unsafe fn idle_time() -> Duration {
+    let mut info = LASTINPUTINFO {
+        cbSize: size_of::<LASTINPUTINFO>() as u32,
+        dwTime: 0,
+    };
+    unsafe {
+        if !GetLastInputInfo(&mut info).as_bool() {
+            return Duration::ZERO;
+        }
+        // Los dos contadores vuelven a cero cada 49 días; la resta con desborde sigue siendo correcta.
+        Duration::from_millis(GetTickCount().wrapping_sub(info.dwTime) as u64)
+    }
+}
+
+unsafe fn draw(hwnd: HWND, sprite: &Sprite) -> Result<()> {
+    unsafe {
+        let info = BITMAPINFO {
+            bmiHeader: BITMAPINFOHEADER {
+                biSize: size_of::<BITMAPINFOHEADER>() as u32,
+                biWidth: sprite.width as i32,
+                biHeight: -(sprite.height as i32), // negativo: la primera fila es la de arriba
+                biPlanes: 1,
+                biBitCount: 32,
+                ..Default::default()
+            },
+            ..Default::default()
+        };
+        let mut bits = std::ptr::null_mut();
+        let bitmap = CreateDIBSection(None, &info, DIB_RGB_COLORS, &mut bits, None, 0)?;
+        std::ptr::copy_nonoverlapping(sprite.pixels.as_ptr(), bits.cast(), sprite.pixels.len());
+
+        let dc = CreateCompatibleDC(None);
+        let previous = SelectObject(dc, bitmap.into());
+        let result = UpdateLayeredWindow(
+            hwnd,
+            None,
+            None,
+            Some(&SIZE {
+                cx: sprite.width as i32,
+                cy: sprite.height as i32,
+            }),
+            Some(dc),
+            Some(&POINT::default()),
+            COLORREF(0),
+            Some(&BLENDFUNCTION {
+                BlendOp: AC_SRC_OVER as u8,
+                SourceConstantAlpha: 255,
+                AlphaFormat: AC_SRC_ALPHA as u8,
+                ..Default::default()
+            }),
+            ULW_ALPHA,
+        );
+        SelectObject(dc, previous);
+        let _ = DeleteDC(dc);
+        let _ = DeleteObject(bitmap.into());
+        result
+    }
+}
+
+fn with_app(f: impl FnOnce(&App)) {
+    APP.with(|app| {
+        if let Some(app) = app.get() {
+            f(app)
+        }
+    });
+}
+
+extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
+    unsafe {
+        match msg {
+            WM_TIMER => with_app(|app| match wparam.0 {
+                TIMER_FRAME => show_frame(hwnd, app, app.frame.get() + 1),
+                TIMER_IDLE => update_state(hwnd, app),
+                _ => {}
+            }),
+            WM_MUSIC => with_app(|app| {
+                app.music.set(wparam.0 == 1);
+                update_state(hwnd, app);
+            }),
+            WM_LBUTTONDOWN => with_app(|app| {
+                app.grab.set(Some(POINT {
+                    x: lparam.0 as i16 as i32,
+                    y: (lparam.0 >> 16) as i16 as i32,
+                }));
+                SetCapture(hwnd);
+            }),
+            WM_MOUSEMOVE => with_app(|app| {
+                let mut cursor = POINT::default();
+                if let Some(grab) = app.grab.get()
+                    && GetCursorPos(&mut cursor).is_ok()
+                {
+                    move_to(
+                        hwnd,
+                        POINT {
+                            x: cursor.x - grab.x,
+                            y: cursor.y - grab.y,
+                        },
+                    );
+                }
+            }),
+            WM_LBUTTONUP => {
+                let _ = ReleaseCapture();
+            }
+            // Llega al soltar y también si Windows interrumpe el arrastre.
+            WM_CAPTURECHANGED => with_app(|app| {
+                if app.grab.take().is_some() {
+                    let _ = drop_here(hwnd, app);
+                }
+            }),
+            // Cambió la resolución, los monitores o el área de trabajo.
+            WM_DISPLAYCHANGE | WM_SETTINGCHANGE => with_app(|app| {
+                if app.grab.get().is_none() {
+                    let _ = go_home(hwnd, app);
+                }
+            }),
+            // El tamaño va en píxeles enteros: no se adapta a la escala de cada monitor.
+            WM_DPICHANGED => {}
+            tray::WM_TRAY => {
+                if matches!(lparam.0 as u32, WM_LBUTTONUP | WM_RBUTTONUP)
+                    && tray::exit_chosen(hwnd) == Ok(true)
+                {
+                    let _ = DestroyWindow(hwnd);
+                }
+            }
+            WM_DESTROY => {
+                tray::remove(hwnd);
+                PostQuitMessage(0);
+            }
+            _ => {
+                with_app(|app| {
+                    if msg == app.taskbar_created {
+                        tray::add(hwnd, &app.icon);
+                    }
+                });
+                return DefWindowProcW(hwnd, msg, wparam, lparam);
+            }
+        }
+        LRESULT(0)
+    }
+}

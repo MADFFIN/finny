@@ -1,0 +1,84 @@
+# Finny by M4DFFIN: diseño de la primera versión
+
+Aprobado el 2026-12-24.
+
+## Qué es
+
+Una mascota de escritorio en pixel art que reacciona a lo que pasa en el PC. El primer personaje es un panda propio, que no copia el logo del canal M4DFFIN.
+
+**Prioridades:** pocos recursos (va a estar abierto mientras se juega), privacidad y no estorbar.
+
+**No hace:** capturar la pantalla, grabar audio, robar el foco, bloquear clics fuera del personaje ni inyectarse en juegos.
+
+## Comportamiento
+
+| Tema | Decisión |
+|---|---|
+| Posición inicial | Inferior derecha del monitor principal |
+| Arrastrar | Sí, y recuerda la posición. Si ese monitor ya no está, vuelve a la inicial |
+| Tamaño | Sprites de 32×32 a escala ×4, siempre entera. Configurable |
+| Estados | Bailando si suena música; si no, dormido tras 5 minutos inactivo; si no, despierto |
+| Tiempo para dormirse | 5 minutos, configurable |
+| Navegador | Prudente: solo baila con señales claras de música. Listas ampliables en la configuración |
+| Salir | Icono en la bandeja del sistema |
+| Arranque con Windows | No en esta versión |
+
+## Formas de construirlo
+
+- **Win32 con el crate `windows` (elegida):** mínima memoria y control total de foco y clics. A cambio, más código de ventana, `unsafe` y solo Windows.
+- **winit y dibujo por software:** API más cómoda, pero los clics por píxel y la bandeja necesitan código aparte.
+- **Tauri:** ya conocido, pero mantiene procesos de WebView2 para dibujar un sprite.
+
+## Arquitectura
+
+- **Ventana:** `UpdateLayeredWindow`; solo se redibuja al cambiar de fotograma. Los píxeles con alfa 0 dejan pasar los clics.
+- **Estado:** una función pura que decide según música e inactividad. Ahí se añadirán juegos y vídeos.
+- **Música:** eventos de `GlobalSystemMediaTransportControlsSessionManager`.
+- **Inactividad:** `GetLastInputInfo` con un temporizador calculado para el momento de dormirse. Dormido, se consulta una vez por segundo.
+- **Personajes:** una carpeta por personaje en `characters/`, con sus PNG y un `character.toml`.
+
+## Regla de la música
+
+Medido en Chrome el 2026-12-24: YouTube Music envía el álbum; YouTube normal lo deja vacío. Se aplica a cualquier aplicación que esté sonando, en este orden:
+
+1. Spotify de escritorio: música.
+2. Trae álbum: música.
+3. El título tiene una palabra de `not_music_words`: no es música.
+4. Canal «- Topic», «- Tema», VEVO o de la lista `channels`: música.
+5. El título tiene una palabra de `title_words`: música.
+6. Lo demás: no es música.
+
+Spotify Web: el usuario confirmó que baila; no se registraron sus datos.
+
+Sin medir: canales «Topic», anuncios e incógnito.
+
+## Etapas
+
+1. Finny quieto en la esquina, con fondo transparente.
+2. Arrastrar, recordar la posición e icono de bandeja.
+3. Animaciones y sueño.
+4. Spotify, con un modo diagnóstico que muestra lo que envía cada aplicación.
+5. Navegador: medir YouTube, YouTube Music y Spotify Web, y después fijar la regla.
+6. Medición final en reposo, bailando y con un juego abierto.
+
+Objetivo: menos de 20 MB de RAM y cerca del 0 % de CPU en reposo. Se mide en cada etapa.
+
+## Límites conocidos
+
+- No se ve sobre juegos en pantalla completa exclusiva.
+- Encima de un juego sin bordes puede añadir latencia o quitar FPS. Hay que medirlo.
+- Los botones de un mando no suelen contar como actividad.
+- Chromium marca todo como música y no envía la web de origen. Se perderán canciones sin álbum ni palabras clave, y algún vídeo puede colarse.
+
+## Medición final (2026-12-24, versión release)
+
+| Situación | CPU |
+|---|---|
+| Despierto | 16 ms en 30 s |
+| Bailando | 16 ms en 30 s |
+| Dormido | 31 ms en 78 s |
+| Con Minecraft en primer plano | 16 ms en 80 s |
+
+- RAM: unos 21 MB en total, de los que unos 3 MB son solo de Finny; el resto son sobre todo DLL compartidas de Windows. Supera por poco el objetivo de 20 MB.
+- Sueño: se durmió a los 300,3 s de inactividad y despertó 0,94 s después de volver.
+- FPS en Minecraft: el usuario no notó diferencia. No se midió con precisión.
