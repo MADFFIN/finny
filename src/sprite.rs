@@ -1,4 +1,4 @@
-use std::{error::Error, fs::File, io::BufReader, path::Path};
+use std::{error::Error, io::Cursor};
 use windows::{Win32::Graphics::Gdi::*, core};
 
 /// Imagen lista para `UpdateLayeredWindow`: 0xAARRGGBB con el color premultiplicado por el alfa.
@@ -10,12 +10,8 @@ pub struct Sprite {
 
 impl Sprite {
     /// Carga un PNG con `count` fotogramas iguales en fila.
-    pub fn load_strip(
-        path: &Path,
-        count: usize,
-        scale: usize,
-    ) -> Result<Vec<Self>, Box<dyn Error>> {
-        let mut decoder = png::Decoder::new(BufReader::new(File::open(path)?));
+    pub fn load_strip(png: &[u8], count: usize, scale: usize) -> Result<Vec<Self>, Box<dyn Error>> {
+        let mut decoder = png::Decoder::new(Cursor::new(png));
         decoder.set_transformations(
             png::Transformations::normalize_to_color8() | png::Transformations::ALPHA,
         );
@@ -155,8 +151,8 @@ mod tests {
 
     #[test]
     fn rejects_a_strip_that_does_not_divide_evenly() {
-        let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("characters/panda/awake.png");
-        assert!(Sprite::load_strip(&path, 3, 1).is_err());
-        assert!(Sprite::load_strip(&path, 0, 1).is_err());
+        let png = include_bytes!("../characters/panda/awake.png");
+        assert!(Sprite::load_strip(png, 3, 1).is_err());
+        assert!(Sprite::load_strip(png, 0, 1).is_err());
     }
 }

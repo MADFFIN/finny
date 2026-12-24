@@ -45,12 +45,14 @@ fn already_running() -> windows::core::Result<bool> {
 }
 
 fn start() -> Result<(), Box<dyn Error>> {
-    // Vale tanto con `characters` junto al ejecutable como desde `target/` al desarrollar.
+    // Vale tanto con `finny.toml` junto al ejecutable como desde `target/` al desarrollar.
     let exe = env::current_exe()?;
     let root = exe
         .ancestors()
-        .find(|dir| dir.join("characters").is_dir())
-        .ok_or("No encuentro la carpeta «characters».")?;
+        .skip(1)
+        .find(|dir| dir.join("finny.toml").is_file())
+        .or(exe.parent())
+        .ok_or("No encuentro la carpeta de Finny.")?;
 
     let config = config::Config::load(&root.join("finny.toml"))?;
     if env::args().any(|arg| arg == "--diagnose") {
@@ -61,7 +63,7 @@ fn start() -> Result<(), Box<dyn Error>> {
         return Ok(());
     }
 
-    // shortcut: lo que recuerda se guarda junto a `characters`, pasar a %APPDATA% si hay instalador en Archivos de programa
+    // shortcut: lo que recuerda se guarda junto al ejecutable, pasar a %APPDATA% si hay instalador en Archivos de programa
     window::run(config, root)?;
     Ok(())
 }

@@ -1,4 +1,4 @@
-use crate::{config::read_toml, sprite::Sprite, state::State};
+use crate::{sprite::Sprite, state::State};
 use serde::Deserialize;
 use std::{error::Error, fs, path::Path};
 
@@ -7,9 +7,9 @@ const DEFAULT: &str = "panda";
 
 pub struct Character {
     /// Nombre de su carpeta.
-    pub id: String,
+    pub id: &'static str,
     /// `icon.png` tal cual, para la bandeja.
-    pub icon: Vec<u8>,
+    pub icon: &'static [u8],
     awake: Animation,
     asleep: Animation,
     dancing: Animation,
@@ -42,26 +42,26 @@ struct AnimationFile {
     durations_ms: Vec<u32>,
 }
 
-/// Un personaje de la carpeta `characters`, sin cargar sus dibujos.
+/// Archivos de un personaje: nombre y contenido.
+type Files = &'static [(&'static str, &'static [u8])];
+
+/// Carpetas de `characters`, metidas en el ejecutable por `build.rs`.
+const CHARACTERS: &[(&str, Files)] = include!(concat!(env!("OUT_DIR"), "/characters.rs"));
+
+/// Un personaje, sin cargar sus dibujos.
 pub struct Entry {
-    pub id: String,
+    pub id: &'static str,
     pub name: String,
 }
 
-/// Personajes instalados, por orden alfabético.
-pub fn list(characters: &Path) -> Vec<Entry> {
-    let mut entries: Vec<Entry> = fs::read_dir(characters)
-        .into_iter()
-        .flatten()
-        .flatten()
-        .filter_map(|dir| {
-            let file = dir.path().join("character.toml");
-            let id = dir.file_name().into_string().ok()?;
+/// Todos los personajes, por orden alfabético.
+pub fn list() -> Vec<Entry> {
+    let mut entries: Vec<Entry> = CHARACTERS
+        .iter()
+        .map(|&(id, files)| Entry {
+            id,
             // Con un error en el archivo sale igualmente: al elegirlo se verá qué falla.
-            file.is_file().then(|| Entry {
-                name: read_toml(&file).map_or_else(|_| id.clone(), |file: CharacterFile| file.name),
-                id,
-            })
+            name: read_file(files).map_or_else(|_| id.into(), |file| file.name),
         })
         .collect();
     entries.sort_by_key(|entry| entry.name.to_lowercase());
@@ -69,41 +69,42 @@ pub fn list(characters: &Path) -> Vec<Entry> {
 }
 
 /// Primer fotograma despierto, para enseñarlo en el selector.
-pub fn preview(dir: &Path, scale: usize) -> Option<Sprite> {
-    let file: CharacterFile = read_toml(&dir.join("character.toml")).ok()?;
-    let mut awake = Animation::load(dir, file.awake, scale).ok()?;
+pub fn preview(id: &str, scale: usize) -> Option<Sprite> {
+    let (_, files) = find(CHARACTERS, id).ok()?;
+    let mut awake = Animation::load(files, read_file(files).ok()?.awake, scale).ok()?;
     (!awake.frames.is_empty()).then(|| awake.frames.swap_remove(0))
+}
+
+/// Busca por nombre en una lista de personajes o de archivos.
+fn find<T: Copy>(list: &[(&'static str, T)], name: &str) -> Result<(&'static str, T), String> {
+    let found = list.iter().find(|(other, _)| *other == name);
+    found.copied().ok_or_else(|| format!("No existe «{name}»."))
+}
+
+fn read_file(files: Files) -> Result<CharacterFile, Box<dyn Error>> {
+    let text = str::from_utf8(find(files, "character.toml")?.1)?;
+    Ok(toml::from_str(text).map_err(|e| format!("Error en character.toml:\n{e}"))?)
 }
 
 impl Character {
     /// Carga el elegido la última vez o, si falla, el de siempre.
-    pub fn load_saved(
-        characters: &Path,
-        choice: &Path,
-        scale: usize,
-    ) -> Result<Self, Box<dyn Error>> {
+    pub fn load_saved(choice: &Path, scale: usize) -> Result<Self, Box<dyn Error>> {
         let id = fs::read_to_string(choice).unwrap_or_default();
-        if let Some(entry) = list(characters).iter().find(|entry| entry.id == id.trim()) {
-            match Self::load(&characters.join(&entry.id), scale) {
-                Ok(character) => return Ok(character),
-                Err(error) => eprintln!("no se pudo cargar «{}»: {error}", entry.id),
-            }
-        }
-        Self::load(&characters.join(DEFAULT), scale)
+        Self::load(id.trim(), scale).or_else(|_| Self::load(DEFAULT, scale))
     }
 
-    pub fn load(dir: &Path, scale: usize) -> Result<Self, Box<dyn Error>> {
-        let file: CharacterFile = read_toml(&dir.join("character.toml"))?;
+    pub fn load(id: &str, scale: usize) -> Result<Self, Box<dyn Error>> {
+        let (id, files) = find(CHARACTERS, id)?;
+        let file = read_file(files)?;
         let character = Self {
-            id: dir.file_name().unwrap_or_default().to_string_lossy().into(),
-            icon: fs::read(dir.join("icon.png"))
-                .map_err(|e| format!("No puedo leer icon.png: {e}"))?,
-            awake: Animation::load(dir, file.awake, scale)?,
-            asleep: Animation::load(dir, file.asleep, scale)?,
-            dancing: Animation::load(dir, file.dancing, scale)?,
-            watching: Animation::load(dir, file.watching, scale)?,
-            gaming: Animation::load(dir, file.gaming, scale)?,
-            gaming_music: Animation::load(dir, file.gaming_music, scale)?,
+            id,
+            icon: find(files, "icon.png")?.1,
+            awake: Animation::load(files, file.awake, scale)?,
+            asleep: Animation::load(files, file.asleep, scale)?,
+            dancing: Animation::load(files, file.dancing, scale)?,
+            watching: Animation::load(files, file.watching, scale)?,
+            gaming: Animation::load(files, file.gaming, scale)?,
+            gaming_music: Animation::load(files, file.gaming_music, scale)?,
         };
         let size = |animation: &Animation| {
             let frame = &animation.frames[0];
@@ -136,10 +137,10 @@ impl Character {
 }
 
 impl Animation {
-    fn load(dir: &Path, file: AnimationFile, scale: usize) -> Result<Self, Box<dyn Error>> {
-        let image = dir.join(file.image);
-        let frames = Sprite::load_strip(&image, file.durations_ms.len(), scale)
-            .map_err(|e| format!("{}: {e}", image.display()))?;
+    fn load(files: Files, file: AnimationFile, scale: usize) -> Result<Self, Box<dyn Error>> {
+        let (name, png) = find(files, &file.image)?;
+        let frames = Sprite::load_strip(png, file.durations_ms.len(), scale)
+            .map_err(|e| format!("{name}: {e}"))?;
         Ok(Self {
             frames,
             durations_ms: file.durations_ms,
@@ -151,21 +152,17 @@ impl Animation {
 mod tests {
     use super::*;
 
-    fn characters() -> std::path::PathBuf {
-        Path::new(env!("CARGO_MANIFEST_DIR")).join("characters")
-    }
-
     #[test]
     fn lists_characters_by_name() {
-        let names: Vec<_> = list(&characters()).into_iter().map(|c| c.name).collect();
+        let names: Vec<_> = list().into_iter().map(|c| c.name).collect();
         assert!(names.is_sorted());
         assert_eq!((names.len(), names[0].as_str()), (11, "Ajolote"));
     }
 
     #[test]
     fn loads_every_character() {
-        for entry in list(&characters()) {
-            let character = Character::load(&characters().join(&entry.id), 2).unwrap();
+        for entry in list() {
+            let character = Character::load(entry.id, 2).unwrap();
             assert_eq!(character.id, entry.id);
             for state in [
                 State::Awake,
@@ -187,7 +184,7 @@ mod tests {
     #[test]
     fn remembers_the_choice_or_falls_back_to_the_panda() {
         let file = std::env::temp_dir().join(format!("finny-character-{}.txt", std::process::id()));
-        let load = || Character::load_saved(&characters(), &file, 1).unwrap().id;
+        let load = || Character::load_saved(&file, 1).unwrap().id;
         assert_eq!(load(), "panda");
         fs::write(&file, "axolotl\n").unwrap();
         assert_eq!(load(), "axolotl");

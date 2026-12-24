@@ -40,9 +40,9 @@ Una mascota de escritorio en pixel art que reacciona a lo que pasa en el PC. El 
 - **Ventanas:** diálogos de Win32 con botones dibujados por Finny; no hacen falta mientras están cerradas. La nube es otra ventana transparente, con el texto en píxeles sin suavizar.
 - **Música:** eventos de `GlobalSystemMediaTransportControlsSessionManager`.
 - **Inactividad:** `GetLastInputInfo` con un temporizador calculado para el momento de dormirse. Dormido, se consulta una vez por segundo.
-- **Personajes:** una carpeta por personaje en `characters/`, con sus PNG, su `icon.png` y un `character.toml` con el nombre que sale en el selector. La lista se lee de la carpeta al abrirlo: para añadir uno basta con copiar su carpeta. Si el elegido falla al arrancar, sale el panda.
+- **Personajes:** una carpeta por personaje en `characters/`, con sus PNG, su `icon.png` y un `character.toml` con el nombre que sale en el selector. `build.rs` los mete en el `.exe`: quien recibe Finny no tiene los PNG sueltos ni puede cambiarlos. Para añadir uno basta con copiar su carpeta y compilar, sin tocar código. Si el elegido falla al arrancar, sale el panda.
 - **Dibujos:** los genera `py tools/draw/generate.py`, sin dependencias. Retoca los scripts y no los PNG, porque al generar se sobrescriben.
-- **Distribución:** `dist.ps1` compila, copia todo a `dist/` y crea `Finny.zip` para compartir, sin nombre ni ajustes personales. `build.rs` mete en el `.exe` el icono `finny.ico`, que dibuja `tools/draw/app_icon.py`. El `.exe` incluye el runtime de C++. Al actualizar conserva `finny.toml` y lo que recuerda Finny.
+- **Distribución:** `dist.ps1` compila, copia todo a `dist/` y crea `Finny.zip` para compartir, sin nombre ni ajustes personales. `build.rs` mete también en el `.exe` el icono `finny.ico`, que dibuja `tools/draw/app_icon.py`. El `.exe` incluye el runtime de C++. Al actualizar conserva `finny.toml` y lo que recuerda Finny.
 
 ## Regla de la música
 

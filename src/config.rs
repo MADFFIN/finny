@@ -52,7 +52,7 @@ impl Config {
     }
 }
 
-pub fn read_toml<T: DeserializeOwned>(file: &Path) -> Result<T, Box<dyn Error>> {
+fn read_toml<T: DeserializeOwned>(file: &Path) -> Result<T, Box<dyn Error>> {
     let text =
         fs::read_to_string(file).map_err(|e| format!("No puedo leer {}: {e}", file.display()))?;
     Ok(toml::from_str(&text).map_err(|e| format!("Error en {}:\n{e}", file.display()))?)

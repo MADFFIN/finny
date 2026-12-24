@@ -46,7 +46,6 @@ const WM_SOUND: u32 = WM_APP + 2;
 struct App {
     character: RefCell<Character>,
     /// Carpeta con todos los personajes.
-    characters: PathBuf,
     /// Donde se recuerda el personaje elegido.
     character_file: PathBuf,
     /// Cómo llamar al usuario. Si no existe, aún no se le ha preguntado.
@@ -78,17 +77,15 @@ thread_local! {
 
 /// Crea la ventana de Finny y atiende sus mensajes hasta que se cierra.
 pub fn run(config: Config, root: &Path) -> std::result::Result<(), Box<dyn Error>> {
-    let characters = root.join("characters");
     let character_file = root.join("character.txt");
     let position_file = root.join("position.txt");
-    let character = Character::load_saved(&characters, &character_file, config.scale)?;
+    let character = Character::load_saved(&character_file, config.scale)?;
     unsafe {
         let first = &character.animation(State::Awake).frames[0];
         let (width, height) = (first.width as i32, first.height as i32);
         let saved = position::load(&position_file);
         let app = App {
             character: RefCell::new(character),
-            characters,
             character_file,
             name_file: root.join("name.txt"),
             bubble: Cell::new(None),
@@ -144,7 +141,7 @@ pub fn run(config: Config, root: &Path) -> std::result::Result<(), Box<dyn Error
             app.gaming.set(game_in_front(app));
             show_frame(hwnd, app, 0);
             update_state(hwnd, app);
-            tray::set_icon(hwnd, &app.character.borrow().icon, NIM_ADD);
+            tray::set_icon(hwnd, app.character.borrow().icon, NIM_ADD);
         });
         let _ = ShowWindow(hwnd, SW_SHOWNOACTIVATE);
         watch_sound(hwnd, config.music);
@@ -174,9 +171,9 @@ unsafe fn switch_character(
     app: &App,
     id: &str,
 ) -> std::result::Result<(), Box<dyn Error>> {
-    let character = Character::load(&app.characters.join(id), app.scale)?;
+    let character = Character::load(id, app.scale)?;
     unsafe {
-        tray::set_icon(hwnd, &character.icon, NIM_MODIFY);
+        tray::set_icon(hwnd, character.icon, NIM_MODIFY);
         app.character.replace(character);
         show_frame(hwnd, app, 0);
         // Puede tener otro tamaño: que siga entero en su sitio.
@@ -263,23 +260,23 @@ fn ask<T>(app: &App, question: impl FnOnce() -> T) -> T {
 }
 
 unsafe fn choose_character(hwnd: HWND, app: &App, heading: &str) {
-    let entries = character::list(&app.characters);
-    let current = app.character.borrow().id.clone();
+    let entries = character::list();
+    let current = app.character.borrow().id;
     let chosen = unsafe {
         let scale = dialogs::preview_scale(hwnd);
         let previews: Vec<_> = entries
             .iter()
-            .map(|entry| character::preview(&app.characters.join(&entry.id), scale))
+            .map(|entry| character::preview(entry.id, scale))
             .collect();
         ask(app, || {
-            dialogs::pick_character(hwnd, heading, &entries, &previews, &current)
+            dialogs::pick_character(hwnd, heading, &entries, &previews, current)
         })
     };
     let Some(entry) = chosen.map(|index| &entries[index]) else {
         return;
     };
     if entry.id != current
-        && let Err(error) = unsafe { switch_character(hwnd, app, &entry.id) }
+        && let Err(error) = unsafe { switch_character(hwnd, app, entry.id) }
     {
         show_error(&format!("Problema con «{}»: {error}", entry.name));
     }
@@ -609,7 +606,7 @@ extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM)
             _ => {
                 with_app(|app| {
                     if msg == app.taskbar_created {
-                        tray::set_icon(hwnd, &app.character.borrow().icon, NIM_ADD);
+                        tray::set_icon(hwnd, app.character.borrow().icon, NIM_ADD);
                     }
                 });
                 return DefWindowProcW(hwnd, msg, wparam, lparam);
