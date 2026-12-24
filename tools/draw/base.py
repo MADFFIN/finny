@@ -2,7 +2,8 @@
 import math,os,struct,zlib
 
 CHARACTERS=os.path.join(os.path.dirname(__file__),'../../characters')
-W_,H_=56,60  # tamaño de un fotograma
+W_,H_=56,60  # donde se dibuja
+TOP=8  # filas libres por encima, para saltar: el fotograma mide 56×68
 # paleta del panda; cada personaje cambia lo que necesita
 K=(3,3,6,255);N=(16,14,36,255);B=(48,42,50,255);W=(250,250,248,255);S=(196,194,212,255);P=(240,166,163,255);T=(240,120,130,255)
 RD=(214,48,56,255);RS=(150,28,44,255);CY=(64,190,220,255);YE=(255,232,150,255);YS=(236,190,92,255)
@@ -49,10 +50,32 @@ def over(c,pts,col):
                 if (x+a,y+b) not in c.g:c.g[(x+a,y+b)]=K
     for p in pts:c.g[p]=col
 def zed(x,y,n): return {(x+i,y) for i in range(n)}|{(x+i,y+n-1) for i in range(n)}|{(x+n-1-i,y+i) for i in range(n)}
+def heart(x,y): return {(x+a,y+b) for b,q in enumerate(('.#.#.','#####','#####','.###.','..#..')) for a,k in enumerate(q) if k=='#'}
+def star(x,y): return {(x+1,y),(x,y+1),(x+1,y+1),(x+2,y+1),(x+1,y+2)}
+def spiral(turn):
+    """Ojo mareado de 5×5; cada paso gira un cuarto de vuelta."""
+    g=['.###.','#...#','#.#.#','#.##.','#....']
+    for _ in range(turn%4): g=[''.join(q) for q in zip(*g[::-1])]
+    return {(x,y) for y in range(5) for x in range(5) if g[y][x]=='#'}
+def eyes_from(shut,opened,eyes,cx,cy,dx,dy,K):
+    """Ojos a medias (`half`) o mareados (un número) a partir de la cabeza con los ojos cerrados y abiertos."""
+    if eyes=='half':
+        g=dict(opened.g)
+        for (x,y),k in shut.g.items():
+            if y-dy<cy and y-dy>cy-7 and (x,y) in g: g[(x,y)]=k
+        for x in range(cx-2,cx+4):
+            for q in(x,55-x): g[(q+dx,cy+dy)]=K
+        return g
+    g=dict(shut.g)
+    for f in(lambda z:z,m):
+        e=ell(cx+.5,cy+.5,3.5,3.6)
+        for ps,k in((outline(e),K),(e,(255,255,255,255)),({(cx-2+x,cy-2+y) for x,y in spiral(eyes)},K)):
+            for x,y in f(ps): g[(x+dx,y+dy)]=k
+    return g
 def note(x,y): return {(x+2,y+i) for i in range(6)}|{(x+3,y),(x+4,y+1),(x+3,y+1),(x+4,y+2)}|{(x,y+5),(x+1,y+5),(x,y+6),(x+1,y+6),(x+1,y+4),(x+2,y+6)}
-def save(path,fr,w=W_,h=H_):
-    raw=b''
-    for y in range(h): raw+=b'\0'+b''.join(bytes(f.g.get((x,y)) or (0,0,0,0)) for f in fr for x in range(w))
+def save(path,fr,w=W_,h=H_,top=0):
+    raw=b'';h+=top
+    for y in range(-top,h-top): raw+=b'\0'+b''.join(bytes(f.g.get((x,y)) or (0,0,0,0)) for f in fr for x in range(w))
     ch=lambda t,d:struct.pack('>I',len(d))+t+d+struct.pack('>I',zlib.crc32(t+d))
     open(path,'wb').write(b'\x89PNG\r\n\x1a\n'+ch(b'IHDR',struct.pack('>IIBBBBB',w*len(fr),h,8,6,0,0,0))+ch(b'IDAT',zlib.compress(raw,9))+ch(b'IEND',b''))
 # accesorios
@@ -81,11 +104,11 @@ def pad(c,dx=0,dy=0,l=0,r=0):
     for x,y,k in((31,42+r,RD),(32,43+r,YE),(30,43+r,CY),(31,44+r,(120,220,130,255))): g(x,y,k)
     for x in(27,28): g(x,43,W)
 def export(folder,animations,icon,size):
-    """Guarda las seis animaciones, en este orden, y el icono de la bandeja."""
+    """Guarda las animaciones, en este orden, y el icono de la bandeja."""
     d=f'{CHARACTERS}/{folder}';os.makedirs(d,exist_ok=True)
-    for name,frames in zip(('awake','asleep','dancing','watching','gaming','gaming_music'),animations,strict=True):
-        assert all(0<=x<W_ and 0<=y<H_ for f in frames for x,y in f.g),(folder,name,'se sale del fotograma')
-        save(f'{d}/{name}.png',frames)
+    for name,frames in zip(('awake','asleep','dancing','watching','gaming','gaming_music','happy','dizzy','dragged','landing','waking'),animations,strict=True):
+        assert all(0<=x<W_ and -TOP<=y<H_ for f in frames for x,y in f.g),(folder,name,'se sale del fotograma')
+        save(f'{d}/{name}.png',frames,top=TOP)
     assert all(0<=x<size and 0<=y<size for x,y in icon.g),(folder,'el icono se sale')
     save(f'{d}/icon.png',[icon],size,size)
 def centered(c,size):

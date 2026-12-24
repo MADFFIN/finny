@@ -1,5 +1,6 @@
 """El zorro, el mapache, el capibara y los gatos. Para otro pelaje, añade una entrada a `CATS` y a `FOLDERS`."""
 import math
+from functools import partial
 import base,panda as o
 from base import C,poly,m,outline,ell,low,over,note,zed,centered,export
 
@@ -30,6 +31,8 @@ def mouth_(c,s,M,mouth,y):
     if mouth=='open':
         c.fill({(x,y+1) for x in range(24,32)}|{(x,y+2) for x in range(24,32)}|{(x,y+3) for x in range(25,31)}|{(x,y+4) for x in range(26,30)},s.K);c.fill({(x,y+3) for x in range(26,30)}|{(27,y+4),(28,y+4)},(236,110,122,255))
     if mouth=='gulp': c.fill(ell(27.5,y+2.5,3.4,2.9),s.K);c.fill(ell(27.5,y+4,2.2,1.2),(236,110,122,255))
+    if mouth=='yawn': c.fill(ell(27.5,y+3,4.4,3.7),s.K);c.fill(ell(27.5,y+4.8,2.8,1.6),(236,110,122,255))
+    if mouth=='wavy': c.fill({(x,y+1+(x//2)%2) for x in range(23,33)},s.mouth)
     if mouth=='chew': c.fill({(x,y+1) for x in range(25,31)},s.mouth)
     if mouth=='small': c.fill({(26,y+1),(27,y+2),(28,y+2),(29,y+1)},s.mouth)
 def cat_eyes(c,s,eyes='open'):
@@ -208,6 +211,9 @@ def arm(c,s,pose,right,dy=0,tx=0):
             k=s.paw(math.hypot(a[0]-px,a[1]-py),right)
             if k: c.g[a]=k
 def head(c,s,dx=0,dy=0,eyes='open',mouth='w',fruit=0,hat=None):
+    if eyes=='half' or isinstance(eyes,int):
+        a,b=C(),C();head(a,s,dx,dy,'shut',mouth,fruit);head(b,s,dx,dy,'open',mouth,fruit)
+        c.g.update(base.eyes_from(a,b,eyes,16 if s is CAP else 18,20 if s is CAP else 21,dx,dy,s.K));return
     t=C()
     if s is CAP:
         s.head(t,s,'open' if eyes=='happy' else eyes,'w' if mouth=='open' else mouth,False)
@@ -216,11 +222,11 @@ def head(c,s,dx=0,dy=0,eyes='open',mouth='w',fruit=0,hat=None):
     if s is CAP:
         f=C();orange(f,s);t.g.update({(x,y+fruit):k for (x,y),k in f.g.items()})
     c.g.update({(x+dx,y+dy):k for (x,y),k in t.g.items()})
-def fin(c,s):
+def fin(c,s,bottom=60):
     for y in range(1,59):
         for x in range(1,55):
             if (x,y) not in c.g and all((x+a,y+b) in c.g for a,b in((1,0),(-1,0),(0,1),(0,-1))): c.g[(x,y)]=s.K
-    c.g={p:k for p,k in c.g.items() if 0<=p[0]<56 and 0<=p[1]<60};return c
+    c.g={p:k for p,k in c.g.items() if 0<=p[0]<56 and 0<=p[1]<bottom};return c
 def moved(c,draw,dy):
     t=C();draw(t);c.g.update({(x,y+dy):k for (x,y),k in t.g.items()})
 def awake(s,e='open',w=0):
@@ -268,18 +274,31 @@ def game(s,dx=0,dy=0,l=0,r=0,eyes='open',tongue=False,music=False,notes=(),tilt=
     for n in notes:over(c,note(*n),WH)
     return fin(c,s)
 def asleep(s,up,z):
+    c=lying(s,'sleep','small',up)
+    for t in z:over(c,t,WH)
+    return fin(c,s)
+def lying(s,eyes,mouth,up):
     c=C();b=ell(27.5,51-up*.5,24.3,8.6,2.4);put(c,b,s.B,s.K);c.fill({p for p in b if p[1]>54},s.N)
     if s is CATS['calico']: c.fill({p for p in b if p[0]<14},BLK);c.fill({p for p in b if p[0]>44},ORG)
     if s in(CATS['naranja'],CATS['gris']): c.fill({p for p in b if p[0]%4==0 and (p[0]<12 or p[0]>43)},TB['gris' if s is CATS['gris'] else 'naranja'])
-    head(c,s,0,23-up,'sleep','small')
+    head(c,s,0,23-up,eyes,mouth)
     paw=s.paw(9.5,False) if s.paw else None;paw=paw if s in(FOX,COON,CATS['siames'],CATS['esmoquin']) else None
     for f in(ID,m):
         w=f(ell(12.5,55,6,2.6,2.4));put(c,w,paw or s.B,s.K);c.fill({p for p in w if p[1]>56},paw or s.N)
     # la cola lo tapa por delante
     if s in(FOX,COON): paint_tail(c,s,tubet([(51,44),(58,58),(34,57),(11,54)],lambda t:2+12*t*(1-t)*.8+1.0*t))
     elif s is not CAP: paint_tail(c,s,tubet([(51,47),(58,58),(40,57.5),(24,56)],lambda t:2.1-.4*t))
-    for t in z:over(c,t,WH)
-    return fin(c,s)
+    return c
+def react(s,lift=0,dx=0,dy=0,eyes='happy',mouth='open',L='down',R='down',kick=(0,0),hearts=()):
+    c=C();tail(c,s,-2 if lift else 0);t=C();torso(t,s)
+    for side,pose in(('L',L),('R',R)):
+        if pose=='down': rest(t,s,side)
+        else: arm(t,s,pose,side=='R')
+    k=int(dx/2);c.g.update({(x+k,y):a for (x,y),a in t.g.items()})
+    for (x,y),a in s.F_.items(): c.g[(x,y+kick[x>=28])]=a
+    # el capibara no se ríe: cierra los ojos, a gusto
+    head(c,s,dx,dy,'shut' if s is CAP and eyes=='happy' else eyes,mouth,-max(dy,0) if s is CAP else 0)
+    return o.finish(fin(c,s,61),lift,hearts)
 def build(s):
     setup(s);cap=s is CAP
     AW=[awake(s),awake(s,'shut',-1),awake(s,'open',-2),awake(s,'left',-2)]
@@ -291,7 +310,7 @@ def build(s):
     WA=[watch(s),watch(s,'hold',1,'gulp',1,-2),watch(s,'eat',1,'w',1),watch(s,'hold',0,'chew',1),watch(s,'hold',1,'chew',1,-1),watch(s,'hold',0,'chew',1),watch(s,'hold',1,'chew',1,-1)]
     GA=[game(s),game(s,l=1),game(s),game(s,r=1),game(s,tongue=True,w=-2),game(s,tongue=True,r=1,w=-2),game(s,-1,0,tongue=True,tilt=-1,w=-3),game(s,1,0,tongue=True,tilt=1),game(s,eyes='shut')]
     GM=[game(s,-1,0,music=True,w=1),game(s,0,1,l=1,music=True,w=-2,notes=[(49,1)] if cap else [(25,1)]),game(s,1,0,music=True,w=-4),game(s,0,1,r=1,music=True,w=-2,notes=[(1,1)] if cap else [(26,1)])]
-    return [AW,SL,DA,WA,GA,GM]
+    return [AW,SL,DA,WA,GA,GM]+o.reactions(partial(react,s),lambda *a:fin(lying(s,*a),s),5)
 # carpeta de cada uno en `characters`
 FOLDERS=dict(raccoon=COON,fox=FOX,capybara=CAP,cat_black=CATS['negro'],cat_orange=CATS['naranja'],cat_siamese=CATS['siames'],cat_tuxedo=CATS['esmoquin'],cat_calico=CATS['calico'],cat_gray=CATS['gris'])
 if __name__=='__main__':

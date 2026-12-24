@@ -1,4 +1,7 @@
-use crate::{sprite::Sprite, state::State};
+use crate::{
+    sprite::Sprite,
+    state::{Reaction, State},
+};
 use serde::Deserialize;
 use std::{error::Error, fs, path::Path};
 
@@ -16,6 +19,8 @@ pub struct Character {
     watching: Animation,
     gaming: Animation,
     gaming_music: Animation,
+    /// En el orden de `Reaction`.
+    reactions: [Animation; 5],
 }
 
 pub struct Animation {
@@ -33,6 +38,11 @@ struct CharacterFile {
     watching: AnimationFile,
     gaming: AnimationFile,
     gaming_music: AnimationFile,
+    happy: AnimationFile,
+    dizzy: AnimationFile,
+    dragged: AnimationFile,
+    landing: AnimationFile,
+    waking: AnimationFile,
 }
 
 #[derive(Deserialize)]
@@ -88,23 +98,31 @@ fn read_file(files: Files) -> Result<CharacterFile, Box<dyn Error>> {
 
 impl Character {
     /// Carga el elegido la última vez o, si falla, el de siempre.
-    pub fn load_saved(choice: &Path, scale: usize) -> Result<Self, Box<dyn Error>> {
+    pub fn load_saved(choice: &Path) -> Result<Self, Box<dyn Error>> {
         let id = fs::read_to_string(choice).unwrap_or_default();
-        Self::load(id.trim(), scale).or_else(|_| Self::load(DEFAULT, scale))
+        Self::load(id.trim()).or_else(|_| Self::load(DEFAULT))
     }
 
-    pub fn load(id: &str, scale: usize) -> Result<Self, Box<dyn Error>> {
+    /// Los dibujos se guardan sin ampliar, que ocupan mucho menos.
+    pub fn load(id: &str) -> Result<Self, Box<dyn Error>> {
         let (id, files) = find(CHARACTERS, id)?;
         let file = read_file(files)?;
         let character = Self {
             id,
             icon: find(files, "icon.png")?.1,
-            awake: Animation::load(files, file.awake, scale)?,
-            asleep: Animation::load(files, file.asleep, scale)?,
-            dancing: Animation::load(files, file.dancing, scale)?,
-            watching: Animation::load(files, file.watching, scale)?,
-            gaming: Animation::load(files, file.gaming, scale)?,
-            gaming_music: Animation::load(files, file.gaming_music, scale)?,
+            awake: Animation::load(files, file.awake, 1)?,
+            asleep: Animation::load(files, file.asleep, 1)?,
+            dancing: Animation::load(files, file.dancing, 1)?,
+            watching: Animation::load(files, file.watching, 1)?,
+            gaming: Animation::load(files, file.gaming, 1)?,
+            gaming_music: Animation::load(files, file.gaming_music, 1)?,
+            reactions: [
+                Animation::load(files, file.happy, 1)?,
+                Animation::load(files, file.dizzy, 1)?,
+                Animation::load(files, file.dragged, 1)?,
+                Animation::load(files, file.landing, 1)?,
+                Animation::load(files, file.waking, 1)?,
+            ],
         };
         let size = |animation: &Animation| {
             let frame = &animation.frames[0];
@@ -118,10 +136,17 @@ impl Character {
             &character.gaming,
             &character.gaming_music,
         ];
-        if others.into_iter().any(|other| size(other) != expected) {
+        let mut others = others.into_iter().chain(&character.reactions);
+        let same = others.all(|other| size(other) == expected);
+        drop(others);
+        if !same {
             return Err("Los fotogramas del personaje no miden todos lo mismo.".into());
         }
         Ok(character)
+    }
+
+    pub fn reaction(&self, reaction: Reaction) -> &Animation {
+        &self.reactions[reaction as usize]
     }
 
     pub fn animation(&self, state: State) -> &Animation {
@@ -137,6 +162,13 @@ impl Character {
 }
 
 impl Animation {
+    /// Filas transparentes que hay por encima del dibujo.
+    pub fn headroom(&self) -> usize {
+        let frame = &self.frames[0];
+        let first = frame.pixels.iter().position(|&pixel| pixel != 0);
+        first.unwrap_or(0) / frame.width
+    }
+
     fn load(files: Files, file: AnimationFile, scale: usize) -> Result<Self, Box<dyn Error>> {
         let (name, png) = find(files, &file.image)?;
         let frames = Sprite::load_strip(png, file.durations_ms.len(), scale)
@@ -162,19 +194,21 @@ mod tests {
     #[test]
     fn loads_every_character() {
         for entry in list() {
-            let character = Character::load(entry.id, 2).unwrap();
+            let character = Character::load(entry.id).unwrap();
             assert_eq!(character.id, entry.id);
-            for state in [
+            let states = [
                 State::Awake,
                 State::Asleep,
                 State::Dancing,
                 State::Watching,
                 State::Gaming,
                 State::GamingWithMusic,
-            ] {
-                for frame in &character.animation(state).frames {
-                    assert_eq!((frame.width, frame.height), (112, 120));
-                    assert_eq!(frame.pixels.len(), 112 * 120);
+            ];
+            let animations = states.map(|state| character.animation(state));
+            for animation in animations.into_iter().chain(&character.reactions) {
+                for frame in &animation.frames {
+                    assert_eq!((frame.width, frame.height), (56, 68));
+                    assert_eq!(frame.pixels.len(), 56 * 68);
                     assert_eq!(frame.pixels[0], 0, "la esquina debe ser transparente");
                 }
             }
@@ -184,7 +218,7 @@ mod tests {
     #[test]
     fn remembers_the_choice_or_falls_back_to_the_panda() {
         let file = std::env::temp_dir().join(format!("finny-character-{}.txt", std::process::id()));
-        let load = || Character::load_saved(&file, 1).unwrap().id;
+        let load = || Character::load_saved(&file).unwrap().id;
         assert_eq!(load(), "panda");
         fs::write(&file, "axolotl\n").unwrap();
         assert_eq!(load(), "axolotl");

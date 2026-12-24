@@ -6,7 +6,7 @@ use crate::{
     music::Rules,
     position, show_error,
     sprite::Sprite,
-    state::{self, Sound, State},
+    state::{self, Clicks, Reaction, Sound, State},
     tray,
 };
 use std::{
@@ -45,7 +45,6 @@ const WM_SOUND: u32 = WM_APP + 2;
 
 struct App {
     character: RefCell<Character>,
-    /// Carpeta con todos los personajes.
     /// Donde se recuerda el personaje elegido.
     character_file: PathBuf,
     /// Cómo llamar al usuario. Si no existe, aún no se le ha preguntado.
@@ -57,6 +56,10 @@ struct App {
     scale: usize,
     sleep_after: Duration,
     state: Cell<State>,
+    /// Lo que hace un momento en vez de la animación de su estado.
+    reaction: Cell<Option<Reaction>>,
+    clicks: Cell<Clicks>,
+    /// Fotogramas vistos de la animación actual; sigue contando al repetirse.
     frame: Cell<usize>,
     sound: Cell<Sound>,
     games: game::Rules,
@@ -67,6 +70,8 @@ struct App {
     saved: Cell<Option<POINT>>,
     /// Punto del recuadro por el que está agarrado mientras se arrastra.
     grab: Cell<Option<POINT>>,
+    /// El ratón se ha movido lo bastante para que no sea un simple clic.
+    dragging: Cell<bool>,
     /// Mensaje que manda el Explorador al (re)iniciarse.
     taskbar_created: u32,
 }
@@ -79,10 +84,13 @@ thread_local! {
 pub fn run(config: Config, root: &Path) -> std::result::Result<(), Box<dyn Error>> {
     let character_file = root.join("character.txt");
     let position_file = root.join("position.txt");
-    let character = Character::load_saved(&character_file, config.scale)?;
+    let character = Character::load_saved(&character_file)?;
     unsafe {
         let first = &character.animation(State::Awake).frames[0];
-        let (width, height) = (first.width as i32, first.height as i32);
+        let (width, height) = (
+            (first.width * config.scale) as i32,
+            (first.height * config.scale) as i32,
+        );
         let saved = position::load(&position_file);
         let app = App {
             character: RefCell::new(character),
@@ -93,6 +101,8 @@ pub fn run(config: Config, root: &Path) -> std::result::Result<(), Box<dyn Error
             scale: config.scale,
             sleep_after: config.sleep_after(),
             state: Cell::new(State::Awake),
+            reaction: Cell::new(None),
+            clicks: Cell::default(),
             frame: Cell::new(0),
             sound: Cell::new(Sound::Silence),
             games: config.games,
@@ -101,6 +111,7 @@ pub fn run(config: Config, root: &Path) -> std::result::Result<(), Box<dyn Error
             saved: Cell::new(saved),
             position_file,
             grab: Cell::new(None),
+            dragging: Cell::new(false),
             taskbar_created: RegisterWindowMessageW(w!("TaskbarCreated")),
         };
         APP.with(|cell| cell.set(app).ok().expect("run se llama una sola vez"));
@@ -171,10 +182,11 @@ unsafe fn switch_character(
     app: &App,
     id: &str,
 ) -> std::result::Result<(), Box<dyn Error>> {
-    let character = Character::load(id, app.scale)?;
+    let character = Character::load(id)?;
     unsafe {
         tray::set_icon(hwnd, character.icon, NIM_MODIFY);
         app.character.replace(character);
+        app.reaction.set(None);
         show_frame(hwnd, app, 0);
         // Puede tener otro tamaño: que siga entero en su sitio.
         go_home(hwnd, app)?;
@@ -231,6 +243,9 @@ unsafe fn say(hwnd: HWND, app: &App, text: &str) {
         if app.gaming.get() || GetWindowRect(hwnd, &mut finny).is_err() {
             return;
         }
+        // Pegada a la cabeza, no al hueco que deja el recuadro para saltar.
+        let headroom = app.character.borrow().animation(State::Awake).headroom();
+        finny.top += (headroom * app.scale) as i32;
         let area = monitor_area(MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST));
         match bubble::show(finny, area, text, app.scale.clamp(2, 4)) {
             Ok(bubble) => {
@@ -393,13 +408,24 @@ unsafe fn bottom_right(width: i32, height: i32) -> Result<POINT> {
 }
 
 /// Dibuja un fotograma de la animación actual y programa el siguiente.
-unsafe fn show_frame(hwnd: HWND, app: &App, index: usize) {
+unsafe fn show_frame(hwnd: HWND, app: &App, mut index: usize) {
     let character = app.character.borrow();
-    let animation = character.animation(app.state.get());
-    let index = index % animation.frames.len();
+    let mut animation = character.animation(app.state.get());
+    if let Some(reaction) = app.reaction.get() {
+        let reacting = character.reaction(reaction);
+        let end = reaction.rounds().map(|n| n * reacting.frames.len());
+        if end.is_some_and(|end| index >= end) {
+            app.reaction.set(None);
+            index = 0;
+        } else {
+            animation = reacting;
+        }
+    }
     app.frame.set(index);
+    let index = index % animation.frames.len();
+    let frame = &animation.frames[index];
     unsafe {
-        if let Err(error) = draw(hwnd, &animation.frames[index]) {
+        if let Err(error) = draw(hwnd, &Sprite::scaled(&frame.pixels, frame.width, app.scale)) {
             eprintln!("no se pudo dibujar: {error}");
         }
         if animation.frames.len() > 1 {
@@ -407,6 +433,27 @@ unsafe fn show_frame(hwnd: HWND, app: &App, index: usize) {
         } else {
             let _ = KillTimer(Some(hwnd), TIMER_FRAME);
         }
+    }
+}
+
+unsafe fn react(hwnd: HWND, app: &App, reaction: Reaction) {
+    app.reaction.set(Some(reaction));
+    unsafe { show_frame(hwnd, app, 0) };
+}
+
+/// Un clic sin arrastrarlo.
+unsafe fn clicked(hwnd: HWND, app: &App) {
+    let mut clicks = app.clicks.get();
+    let reaction = clicks.add(unsafe { GetMessageTime() } as u32);
+    app.clicks.set(clicks);
+    // Un clic no corta lo que ya está haciendo, salvo para marearse.
+    let busy = match app.reaction.get() {
+        None | Some(Reaction::Landing) => false,
+        Some(Reaction::Happy) => reaction == Reaction::Happy,
+        Some(_) => true,
+    };
+    if !busy {
+        unsafe { react(hwnd, app, reaction) };
     }
 }
 
@@ -469,8 +516,14 @@ unsafe fn update_state(hwnd: HWND, app: &App) {
     unsafe {
         let idle = idle_time();
         let state = state::decide(app.gaming.get(), app.sound.get(), idle, app.sleep_after);
-        if state != app.state.replace(state) {
-            show_frame(hwnd, app, 0);
+        let before = app.state.replace(state);
+        if state != before {
+            if before == State::Asleep && state == State::Awake {
+                react(hwnd, app, Reaction::Waking);
+            } else if matches!(app.reaction.get(), None | Some(Reaction::Waking)) {
+                app.reaction.set(None);
+                show_frame(hwnd, app, 0);
+            } // si no, el estado nuevo se verá al acabar la reacción
         }
         match state::next_check(state, idle, app.sleep_after) {
             Some(wait) => {
@@ -556,7 +609,8 @@ extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM)
                 update_state(hwnd, app);
             }),
             WM_LBUTTONDOWN => with_app(|app| {
-                hide_bubble(hwnd, app); // no lo sigue al arrastrarlo
+                update_state(hwnd, app); // si dormía, que despierte ya
+                app.dragging.set(false);
                 app.grab.set(Some(POINT {
                     x: lparam.0 as i16 as i32,
                     y: (lparam.0 >> 16) as i16 as i32,
@@ -568,21 +622,36 @@ extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM)
                 if let Some(grab) = app.grab.get()
                     && GetCursorPos(&mut cursor).is_ok()
                 {
-                    move_to(
-                        hwnd,
-                        POINT {
-                            x: cursor.x - grab.x,
-                            y: cursor.y - grab.y,
-                        },
-                    );
+                    let p = POINT {
+                        x: cursor.x - grab.x,
+                        y: cursor.y - grab.y,
+                    };
+                    if !app.dragging.get() {
+                        let mut rect = RECT::default();
+                        let _ = GetWindowRect(hwnd, &mut rect);
+                        // Un clic con el pulso regular no es arrastrar.
+                        if (p.x - rect.left).abs() < GetSystemMetrics(SM_CXDRAG)
+                            && (p.y - rect.top).abs() < GetSystemMetrics(SM_CYDRAG)
+                        {
+                            return;
+                        }
+                        app.dragging.set(true);
+                        hide_bubble(hwnd, app); // no lo sigue
+                        react(hwnd, app, Reaction::Dragged);
+                    }
+                    move_to(hwnd, p);
                 }
             }),
-            WM_LBUTTONUP => {
+            WM_LBUTTONUP => with_app(|app| {
+                if app.grab.get().is_some() && !app.dragging.get() {
+                    clicked(hwnd, app);
+                }
                 let _ = ReleaseCapture();
-            }
+            }),
             // Llega al soltar y también si Windows interrumpe el arrastre.
             WM_CAPTURECHANGED => with_app(|app| {
-                if app.grab.take().is_some() {
+                if app.grab.take().is_some() && app.dragging.take() {
+                    react(hwnd, app, Reaction::Landing);
                     let _ = drop_here(hwnd, app);
                 }
             }),

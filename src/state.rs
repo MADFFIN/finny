@@ -10,6 +10,52 @@ pub enum State {
     GamingWithMusic,
 }
 
+/// Animación que se ve un momento por encima del estado.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Reaction {
+    Happy,
+    Dizzy,
+    Dragged,
+    Landing,
+    Waking,
+}
+
+impl Reaction {
+    /// Cuántas veces se repite; `None` si dura hasta que se le suelta.
+    pub fn rounds(self) -> Option<usize> {
+        match self {
+            Self::Dragged => None,
+            Self::Dizzy => Some(3),
+            _ => Some(1),
+        }
+    }
+}
+
+/// Clics seguidos que lo marean, y cuánto puede pasar entre uno y otro.
+const DIZZY_CLICKS: u32 = 5;
+const CLICK_GAP_MS: u32 = 600;
+
+/// Cuenta los clics seguidos para saber cuándo se marea.
+#[derive(Clone, Copy, Default)]
+pub struct Clicks {
+    last_ms: u32,
+    count: u32,
+}
+
+impl Clicks {
+    /// Apunta un clic hecho en `now_ms` y dice cómo reacciona.
+    pub fn add(&mut self, now_ms: u32) -> Reaction {
+        let close = now_ms.wrapping_sub(self.last_ms) <= CLICK_GAP_MS;
+        self.count = if close { self.count + 1 } else { 1 };
+        self.last_ms = now_ms;
+        if self.count < DIZZY_CLICKS {
+            return Reaction::Happy;
+        }
+        self.count = 0;
+        Reaction::Dizzy
+    }
+}
+
 /// Lo que se está reproduciendo en el PC.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Sound {
@@ -85,6 +131,18 @@ mod tests {
         assert_eq!(gaming(Sound::Silence), State::Gaming);
         assert_eq!(gaming(Sound::Video), State::Gaming);
         assert_eq!(gaming(Sound::Music), State::GamingWithMusic);
+    }
+
+    #[test]
+    fn many_quick_clicks_make_it_dizzy() {
+        let mut clicks = Clicks::default();
+        let mut add = |times: [u32; 5]| times.map(|now| clicks.add(now));
+        let happy = [Reaction::Happy; 5];
+        assert_eq!(add([10_000, 11_000, 12_000, 13_000, 14_000]), happy);
+        let quick = add([20_000, 20_300, 20_600, 20_900, 21_200]);
+        assert_eq!((&quick[..4], quick[4]), (&happy[..4], Reaction::Dizzy));
+        // Después de marearse vuelve a contar desde cero.
+        assert_eq!(add([21_300, 21_400, 21_500, 21_600, 30_000]), happy);
     }
 
     #[test]

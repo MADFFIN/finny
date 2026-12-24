@@ -40,6 +40,9 @@ def gills(c,dx=0,dy=0,d=0):
             lo={p for p in s if (p[0],p[1]+1) not in s}
             put(c,f(s),G);c.fill(f(lo),GS);c.fill(f(core&s),GL)
 def head(c,dx=0,dy=0,eyes='open',mouth='w',flap=None):
+    if eyes=='half' or isinstance(eyes,int):
+        a,b=C(),C();head(a,dx,dy,'shut',mouth,flap);head(b,dx,dy,'open',mouth,flap)
+        c.g.update(base.eyes_from(a,b,eyes,16,20,dx,dy,K));return
     gills(c,dx,dy,(4 if eyes=='sleep' else 0) if flap is None else flap)
     t=C(); h=ell(27.5,21.4,18.6,13.4,2.4);put(t,h,PK)
     t.fill({p for p in h if ((p[0]-27.5)/18.6)**2+((p[1]-19)/13.4)**2>1 and p[1]>20},PS)
@@ -58,6 +61,9 @@ def head(c,dx=0,dy=0,eyes='open',mouth='w',flap=None):
         t.fill({(x,y) for x in range(23,33) for y in range(24,29) if y<27 or 22+(y-25)<x<33-(y-25)},K);t.fill({(x,27) for x in range(26,30)}|{(x,26) for x in range(25,31)},o.T)
     if mouth=='gulp':
         t.fill(ell(27.5,26.5,3.6,3.4,2.4),K);t.fill(ell(27.5,28,2.3,1.4),o.T)
+    if mouth=='yawn':
+        t.fill(ell(27.5,27.5,4.6,4.4,2.3),K);t.fill(ell(27.5,29.6,3,1.9),o.T)
+    if mouth=='wavy': t.fill({(x,25+(x//2)%2) for x in range(23,33)},K)
     if mouth=='chew': t.fill({(x,26) for x in range(25,31)},K)
     if mouth=='small': t.fill({(26,26),(27,27),(28,27),(29,26)},K)
     if mouth=='tongue': t.fill(smile,K);t.fill({(30,27),(31,27),(30,28),(31,28)},(206,40,84,255))
@@ -69,9 +75,9 @@ def tail(c,w=0):
     for (x,y),k in t.g.items():
         p=(x+(round(w*(58-y)/24) if w<0 else 0),y)
         if p not in c.g: c.g[p]=k
-def fin(c,w=0):
+def fin(c,w=0,bottom=60):
     tail(c,w);o.holes(c)
-    c.g={p:k for p,k in c.g.items() if 0<=p[0]<56 and 0<=p[1]<60};return c
+    c.g={p:k for p,k in c.g.items() if 0<=p[0]<56 and 0<=p[1]<bottom};return c
 def body(c): o.torso(c);o.feet(c)
 def awake(e='open',d=0,w=0):
     c=C();c.g.update(o.TORSO);o.feet(c);o.rest(c,'L');o.rest(c,'R');head(c,0,0,e,'w',d);return fin(c,w)
@@ -119,13 +125,17 @@ def game(dx=0,dy=0,l=0,r=0,eyes='open',tongue=False,music=False,notes=(),tilt=0,
     return fin(c,w)
 def clip(c): c.g={p:k for p,k in c.g.items() if 0<=p[0]<56 and 0<=p[1]<60};return c
 AW=[awake(),awake('shut',1),awake('open',0,-2),awake('left',-1,-2)]
-def sleep(up,z):
-    c=o.asleep(up,[])
+def lying(eyes,mouth,up):
+    c=o.lying(eyes,mouth,up)
     # restos del cuerpo que asoman entre las branquias
     for p,k in list(c.g.items()):
         if (p[0]<9 or p[0]>46) and p[1]<50 and k in(PK,PS,BE,BS): c.g[p]=GS
+    return clip(c)
+def sleep(up,z):
+    c=lying('sleep','small',up)
     for t in z: over(c,t,WHI)
     return clip(c)
+o.end=lambda c:fin(c,0,61)  # al patalear, el contorno de la pata baja una fila más antes de levantarlo
 SL=[sleep(0,[zed(45,19,4)]),sleep(1,[zed(43,18,4),zed(48,9,6)])]
 DA=[dance(-2,0,'down','up','L',[(16,1)],-2,0),dance(0,1,'mid','mid',None,[(24,1)],3,-2),dance(2,0,'up','down','R',[(33,1)],-2,-4),dance(0,1,'mid','mid',None,[(24,1)],3,-2),dance(0,-1,'up','up',None,[],-3,0),dance(0,1,'mid','mid',None,[(18,1),(31,1)],3,-2)]
 WA=[watch(),watch('hold',1,'gulp',1,-2,-2),watch('eat',1,'w',1,1),watch('hold',0,'chew',1),watch('hold',1,'chew',1,1),watch('hold',0,'chew',1),watch('hold',1,'chew',1,1)]
@@ -133,4 +143,4 @@ GA=[game(),game(l=1),game(),game(r=1),game(tongue=True,w=-2),game(tongue=True,r=
 GM=[game(-1,0,music=True,d=-2),game(0,1,l=1,music=True,notes=[(49,1)],d=3,w=-2),game(1,0,music=True,d=-2,w=-4),game(0,1,r=1,music=True,notes=[(1,1)],d=3,w=-2)]
 if __name__=='__main__':
     i=C();head(i);ys=[y for _,y in i.g];ay=(56-(max(ys)-min(ys)+1))//2-min(ys)
-    i.g={(x,y+ay):k for (x,y),k in i.g.items() if 0<=x<56};export('axolotl',[AW,SL,DA,WA,GA,GM],i,56)
+    i.g={(x,y+ay):k for (x,y),k in i.g.items() if 0<=x<56};export('axolotl',[AW,SL,DA,WA,GA,GM]+o.reactions(o.react,lying,6),i,56)

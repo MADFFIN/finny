@@ -30,3 +30,28 @@ durations_ms = [900, 140, 300, 140, 600, 140, 420, 420, 130]
 [gaming_music]
 image = "gaming_music.png"
 durations_ms = [260, 200, 260, 200]
+
+# Reacciones. Al hacerle clic.
+[happy]
+image = "happy.png"
+durations_ms = [110, 110, 140, 100, 130, 110, 120, 450]
+
+# Al hacerle muchos clics seguidos. Da tres vueltas.
+[dizzy]
+image = "dizzy.png"
+durations_ms = [110, 110, 110, 110, 110, 110, 110, 110]
+
+# Mientras se arrastra, sin parar.
+[dragged]
+image = "dragged.png"
+durations_ms = [140, 140, 140, 140]
+
+# Al soltarlo.
+[landing]
+image = "landing.png"
+durations_ms = [120, 90, 90, 300]
+
+# Al volver después de dormirse.
+[waking]
+image = "waking.png"
+durations_ms = [600, 450, 450, 250, 200, 250, 750, 350, 250]
