@@ -4,7 +4,7 @@ Aprobado el 2026-12-24.
 
 ## Qué es
 
-Una mascota de escritorio en pixel art que reacciona a lo que pasa en el PC. El primer personaje es un panda propio, que no copia el logo del canal M4DFFIN.
+Una mascota de escritorio en pixel art que reacciona a lo que pasa en el PC. El primer personaje es un panda propio, que no copia el logo del canal M4DFFIN. Su diseño definitivo sale de una imagen elegida por el usuario (24-12-2026); las demás poses mantienen esa cabeza, barriga y colores.
 
 **Prioridades:** pocos recursos (va a estar abierto mientras se juega), privacidad y no estorbar.
 
