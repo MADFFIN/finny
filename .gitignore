@@ -1,5 +1,6 @@
 /target
 /position.txt
 /character.txt
+/name.txt
 /dist
 __pycache__/

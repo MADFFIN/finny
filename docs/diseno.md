@@ -20,7 +20,9 @@ Una mascota de escritorio en pixel art que reacciona a lo que pasa en el PC. El 
 | Estados | Por orden: jugando (con cascos si suena música), bailando con música, viendo un vídeo si se reproduce otra cosa, dormido tras 5 minutos inactivo y, si no, despierto |
 | Tiempo para dormirse | 5 minutos, configurable |
 | Navegador | Prudente: solo baila con señales claras de música. Listas ampliables en la configuración |
-| Personajes | Panda (el inicial), ajolote, capibara, mapache, zorro y gato en seis pelajes: calicó, esmoquin, gris, naranja, negro y siamés. Se cambian al momento desde el menú de la bandeja y se recuerda en `character.txt` |
+| Personajes | Panda (el inicial), ajolote, capibara, mapache, zorro y gato en seis pelajes: calicó, esmoquin, gris, naranja, negro y siamés. Se eligen en una ventana que los enseña dibujados, desde la bandeja, y se recuerda en `character.txt` |
+| Bienvenida | La primera vez pregunta el nombre y la mascota. Cerrar las ventanas vale como respuesta. El nombre se guarda en `name.txt`, solo en el PC, y se cambia desde la bandeja |
+| Saludo | Al abrirse, una nube dice «¡Hola, nombre!» 5 segundos. No recibe clics ni foco, se quita al arrastrar a Finny y no sale con un juego delante |
 | Salir | Icono en la bandeja del sistema |
 | Arranque con Windows | Opcional, desde el menú de la bandeja. Usa la clave `Run` del usuario, sin permisos de administrador |
 | Abrirlo dos veces | La segunda copia se cierra sola |
@@ -35,9 +37,10 @@ Una mascota de escritorio en pixel art que reacciona a lo que pasa en el PC. El 
 
 - **Ventana:** `UpdateLayeredWindow`; solo se redibuja al cambiar de fotograma. Los píxeles con alfa 0 dejan pasar los clics.
 - **Estado:** una función pura que decide según música e inactividad. Ahí se añadirán juegos y vídeos.
+- **Ventanas:** diálogos de Win32 con botones dibujados por Finny; no hacen falta mientras están cerradas. La nube es otra ventana transparente, con el texto en píxeles sin suavizar.
 - **Música:** eventos de `GlobalSystemMediaTransportControlsSessionManager`.
 - **Inactividad:** `GetLastInputInfo` con un temporizador calculado para el momento de dormirse. Dormido, se consulta una vez por segundo.
-- **Personajes:** una carpeta por personaje en `characters/`, con sus PNG, su `icon.png` y un `character.toml` con el nombre que sale en el menú. La lista se lee de la carpeta al abrir el menú: para añadir uno basta con copiar su carpeta. Si el elegido falla al arrancar, sale el panda.
+- **Personajes:** una carpeta por personaje en `characters/`, con sus PNG, su `icon.png` y un `character.toml` con el nombre que sale en el selector. La lista se lee de la carpeta al abrirlo: para añadir uno basta con copiar su carpeta. Si el elegido falla al arrancar, sale el panda.
 - **Dibujos:** los genera `py tools/draw/generate.py`, sin dependencias. Retoca los scripts y no los PNG, porque al generar se sobrescriben.
 - **Distribución:** `dist.ps1` compila y copia todo a `dist/`, que se puede comprimir y compartir. El `.exe` incluye el runtime de C++. Al actualizar conserva `finny.toml` y lo que recuerda Finny.
 

@@ -68,6 +68,13 @@ pub fn list(characters: &Path) -> Vec<Entry> {
     entries
 }
 
+/// Primer fotograma despierto, para enseñarlo en el selector.
+pub fn preview(dir: &Path, scale: usize) -> Option<Sprite> {
+    let file: CharacterFile = read_toml(&dir.join("character.toml")).ok()?;
+    let mut awake = Animation::load(dir, file.awake, scale).ok()?;
+    (!awake.frames.is_empty()).then(|| awake.frames.swap_remove(0))
+}
+
 impl Character {
     /// Carga el elegido la última vez o, si falla, el de siempre.
     pub fn load_saved(

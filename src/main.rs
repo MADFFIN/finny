@@ -2,8 +2,10 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod autostart;
+mod bubble;
 mod character;
 mod config;
+mod dialogs;
 mod game;
 mod media;
 mod music;

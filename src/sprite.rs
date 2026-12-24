@@ -1,4 +1,5 @@
 use std::{error::Error, fs::File, io::BufReader, path::Path};
+use windows::{Win32::Graphics::Gdi::*, core};
 
 /// Imagen lista para `UpdateLayeredWindow`: 0xAARRGGBB con el color premultiplicado por el alfa.
 pub struct Sprite {
@@ -45,19 +46,61 @@ impl Sprite {
             other => return Err(format!("formato de color no admitido: {other:?}").into()),
         };
 
-        let (width, height) = (info.width as usize, info.height as usize);
+        let width = info.width as usize;
         if count == 0 || !width.is_multiple_of(count) {
             return Err(
                 format!("{width} píxeles de ancho no se reparten en {count} fotogramas").into(),
             );
         }
         Ok((0..count)
-            .map(|index| Self {
-                width: width / count * scale,
-                height: height * scale,
-                pixels: upscale(&frame(&pixels, width, count, index), width / count, scale),
+            .map(|index| {
+                let frame = frame(&pixels, width, count, index);
+                Self::scaled(&frame, width / count, scale)
             })
             .collect())
+    }
+
+    pub fn scaled(pixels: &[u32], width: usize, scale: usize) -> Self {
+        Self {
+            width: width * scale,
+            height: pixels.len() / width * scale,
+            pixels: upscale(pixels, width, scale),
+        }
+    }
+
+    /// Copia el dibujo a un mapa de bits de Windows, que hay que borrar con `DeleteObject`.
+    pub unsafe fn bitmap(&self) -> core::Result<(HBITMAP, *mut u32)> {
+        let info = BITMAPINFO {
+            bmiHeader: BITMAPINFOHEADER {
+                biSize: size_of::<BITMAPINFOHEADER>() as u32,
+                biWidth: self.width as i32,
+                biHeight: -(self.height as i32), // negativo: la primera fila es la de arriba
+                biPlanes: 1,
+                biBitCount: 32,
+                ..Default::default()
+            },
+            ..Default::default()
+        };
+        let mut bits = std::ptr::null_mut();
+        unsafe {
+            let bitmap = CreateDIBSection(None, &info, DIB_RGB_COLORS, &mut bits, None, 0)?;
+            std::ptr::copy_nonoverlapping(self.pixels.as_ptr(), bits.cast(), self.pixels.len());
+            Ok((bitmap, bits.cast()))
+        }
+    }
+
+    /// Presta el dibujo como origen para las funciones de pintar de Windows.
+    pub unsafe fn with_dc<T>(&self, paint: impl FnOnce(HDC) -> core::Result<T>) -> core::Result<T> {
+        unsafe {
+            let (bitmap, _) = self.bitmap()?;
+            let dc = CreateCompatibleDC(None);
+            let previous = SelectObject(dc, bitmap.into());
+            let result = paint(dc);
+            SelectObject(dc, previous);
+            let _ = DeleteDC(dc);
+            let _ = DeleteObject(bitmap.into());
+            result
+        }
     }
 }
 

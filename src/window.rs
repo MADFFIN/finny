@@ -1,8 +1,8 @@
 use crate::{
-    autostart,
+    autostart, bubble,
     character::{self, Character},
     config::Config,
-    game, media,
+    dialogs, game, media,
     music::Rules,
     position, show_error,
     sprite::Sprite,
@@ -37,6 +37,8 @@ const TIMER_FRAME: usize = 1;
 const TIMER_IDLE: usize = 2;
 /// Vuelve a mirar si hay un juego delante, un rato después de cambiar de ventana.
 const TIMER_GAME: usize = 3;
+/// Quita la nube del saludo.
+const TIMER_BUBBLE: usize = 4;
 
 /// Llega del hilo multimedia cuando cambia lo que suena (`wparam` es un `Sound`).
 const WM_SOUND: u32 = WM_APP + 2;
@@ -47,6 +49,12 @@ struct App {
     characters: PathBuf,
     /// Donde se recuerda el personaje elegido.
     character_file: PathBuf,
+    /// Cómo llamar al usuario. Si no existe, aún no se le ha preguntado.
+    name_file: PathBuf,
+    /// Nube del saludo, mientras se ve.
+    bubble: Cell<Option<HWND>>,
+    /// Hay una ventana abierta preguntando algo.
+    asking: Cell<bool>,
     scale: usize,
     sleep_after: Duration,
     state: Cell<State>,
@@ -82,6 +90,9 @@ pub fn run(config: Config, root: &Path) -> std::result::Result<(), Box<dyn Error
             character: RefCell::new(character),
             characters,
             character_file,
+            name_file: root.join("name.txt"),
+            bubble: Cell::new(None),
+            asking: Cell::new(false),
             scale: config.scale,
             sleep_after: config.sleep_after(),
             state: Cell::new(State::Awake),
@@ -147,6 +158,7 @@ pub fn run(config: Config, root: &Path) -> std::result::Result<(), Box<dyn Error
             0,
             WINEVENT_OUTOFCONTEXT,
         );
+        with_app(|app| welcome(hwnd, app));
 
         let mut msg = MSG::default();
         while GetMessageW(&mut msg, None, 0, 0).0 > 0 {
@@ -173,19 +185,123 @@ unsafe fn switch_character(
     fs::write(&app.character_file, id).map_err(|e| format!("No puedo recordarlo: {e}").into())
 }
 
+/// Saluda. La primera vez pregunta antes el nombre y la mascota.
+unsafe fn welcome(hwnd: HWND, app: &App) {
+    unsafe {
+        if !app.name_file.exists() {
+            say(hwnd, app, "¡Hola! Soy Finny");
+            let name = ask(app, || dialogs::ask_name(hwnd, "")).unwrap_or_default();
+            // Cerrar la ventana también es una respuesta: no se vuelve a preguntar.
+            save_name(app, &name);
+            let heading = if name.is_empty() {
+                "¡Encantado! ¿Qué mascota quieres?".into()
+            } else {
+                format!("¡Encantado, {name}! ¿Qué mascota quieres?")
+            };
+            choose_character(hwnd, app, &heading);
+        }
+        greet(hwnd, app);
+    }
+}
+
+unsafe fn greet(hwnd: HWND, app: &App) {
+    let name = load_name(app);
+    let text = if name.is_empty() {
+        "¡Hola!".into()
+    } else {
+        format!("¡Hola, {name}!")
+    };
+    unsafe { say(hwnd, app, &text) };
+}
+
+fn load_name(app: &App) -> String {
+    let text = fs::read_to_string(&app.name_file).unwrap_or_default();
+    let line = text.lines().next().unwrap_or_default().trim();
+    line.chars().take(dialogs::MAX_NAME).collect()
+}
+
+fn save_name(app: &App, name: &str) {
+    if let Err(error) = fs::write(&app.name_file, name) {
+        show_error(&format!("No puedo recordar el nombre: {error}"));
+    }
+}
+
+/// Enseña un texto en una nube durante unos segundos, salvo si hay un juego delante.
+unsafe fn say(hwnd: HWND, app: &App, text: &str) {
+    unsafe {
+        hide_bubble(hwnd, app);
+        let mut finny = RECT::default();
+        if app.gaming.get() || GetWindowRect(hwnd, &mut finny).is_err() {
+            return;
+        }
+        let area = monitor_area(MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST));
+        match bubble::show(finny, area, text, app.scale.clamp(2, 4)) {
+            Ok(bubble) => {
+                app.bubble.set(Some(bubble));
+                SetTimer(Some(hwnd), TIMER_BUBBLE, 5000, None);
+            }
+            Err(error) => eprintln!("no se pudo saludar: {error}"),
+        }
+    }
+}
+
+unsafe fn hide_bubble(hwnd: HWND, app: &App) {
+    if let Some(bubble) = app.bubble.take() {
+        unsafe {
+            let _ = KillTimer(Some(hwnd), TIMER_BUBBLE);
+            let _ = DestroyWindow(bubble);
+        }
+    }
+}
+
+/// Mientras `question` espera respuesta, el icono de la bandeja no abre el menú.
+fn ask<T>(app: &App, question: impl FnOnce() -> T) -> T {
+    app.asking.set(true);
+    let answer = question();
+    app.asking.set(false);
+    answer
+}
+
+unsafe fn choose_character(hwnd: HWND, app: &App, heading: &str) {
+    let entries = character::list(&app.characters);
+    let current = app.character.borrow().id.clone();
+    let chosen = unsafe {
+        let scale = dialogs::preview_scale(hwnd);
+        let previews: Vec<_> = entries
+            .iter()
+            .map(|entry| character::preview(&app.characters.join(&entry.id), scale))
+            .collect();
+        ask(app, || {
+            dialogs::pick_character(hwnd, heading, &entries, &previews, &current)
+        })
+    };
+    let Some(entry) = chosen.map(|index| &entries[index]) else {
+        return;
+    };
+    if entry.id != current
+        && let Err(error) = unsafe { switch_character(hwnd, app, &entry.id) }
+    {
+        show_error(&format!("Problema con «{}»: {error}", entry.name));
+    }
+}
+
 /// Abre el menú de la bandeja y hace lo que se elija.
 unsafe fn open_menu(hwnd: HWND, app: &App) {
     unsafe {
-        let characters = character::list(&app.characters);
-        let current = app.character.borrow().id.clone();
+        if app.asking.get() {
+            let _ = SetForegroundWindow(GetLastActivePopup(hwnd));
+            return;
+        }
         let autostart = autostart::is_enabled();
-        match tray::show_menu(hwnd, &characters, &current, autostart) {
-            Ok(Some(tray::Choice::Character(index))) => {
-                let Some(entry) = characters.get(index).filter(|c| c.id != current) else {
-                    return;
-                };
-                if let Err(error) = switch_character(hwnd, app, &entry.id) {
-                    show_error(&format!("Problema con «{}»: {error}", entry.name));
+        match tray::show_menu(hwnd, autostart) {
+            Ok(Some(tray::Choice::Character)) => {
+                choose_character(hwnd, app, "¿Qué mascota quieres?")
+            }
+            Ok(Some(tray::Choice::Name)) => {
+                let current = load_name(app);
+                if let Some(name) = ask(app, || dialogs::ask_name(hwnd, &current)) {
+                    save_name(app, &name);
+                    greet(hwnd, app);
                 }
             }
             Ok(Some(tray::Choice::Autostart)) => {
@@ -385,48 +501,30 @@ unsafe fn idle_time() -> Duration {
     }
 }
 
-unsafe fn draw(hwnd: HWND, sprite: &Sprite) -> Result<()> {
+/// Pone `sprite` como contenido de una ventana transparente, con su mismo tamaño.
+pub unsafe fn draw(hwnd: HWND, sprite: &Sprite) -> Result<()> {
     unsafe {
-        let info = BITMAPINFO {
-            bmiHeader: BITMAPINFOHEADER {
-                biSize: size_of::<BITMAPINFOHEADER>() as u32,
-                biWidth: sprite.width as i32,
-                biHeight: -(sprite.height as i32), // negativo: la primera fila es la de arriba
-                biPlanes: 1,
-                biBitCount: 32,
-                ..Default::default()
-            },
-            ..Default::default()
-        };
-        let mut bits = std::ptr::null_mut();
-        let bitmap = CreateDIBSection(None, &info, DIB_RGB_COLORS, &mut bits, None, 0)?;
-        std::ptr::copy_nonoverlapping(sprite.pixels.as_ptr(), bits.cast(), sprite.pixels.len());
-
-        let dc = CreateCompatibleDC(None);
-        let previous = SelectObject(dc, bitmap.into());
-        let result = UpdateLayeredWindow(
-            hwnd,
-            None,
-            None,
-            Some(&SIZE {
-                cx: sprite.width as i32,
-                cy: sprite.height as i32,
-            }),
-            Some(dc),
-            Some(&POINT::default()),
-            COLORREF(0),
-            Some(&BLENDFUNCTION {
-                BlendOp: AC_SRC_OVER as u8,
-                SourceConstantAlpha: 255,
-                AlphaFormat: AC_SRC_ALPHA as u8,
-                ..Default::default()
-            }),
-            ULW_ALPHA,
-        );
-        SelectObject(dc, previous);
-        let _ = DeleteDC(dc);
-        let _ = DeleteObject(bitmap.into());
-        result
+        sprite.with_dc(|dc| {
+            UpdateLayeredWindow(
+                hwnd,
+                None,
+                None,
+                Some(&SIZE {
+                    cx: sprite.width as i32,
+                    cy: sprite.height as i32,
+                }),
+                Some(dc),
+                Some(&POINT::default()),
+                COLORREF(0),
+                Some(&BLENDFUNCTION {
+                    BlendOp: AC_SRC_OVER as u8,
+                    SourceConstantAlpha: 255,
+                    AlphaFormat: AC_SRC_ALPHA as u8,
+                    ..Default::default()
+                }),
+                ULW_ALPHA,
+            )
+        })
     }
 }
 
@@ -449,6 +547,7 @@ extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM)
                     app.gaming.set(game_in_front(app));
                     update_state(hwnd, app);
                 }
+                TIMER_BUBBLE => hide_bubble(hwnd, app),
                 _ => {}
             }),
             WM_SOUND => with_app(|app| {
@@ -460,6 +559,7 @@ extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM)
                 update_state(hwnd, app);
             }),
             WM_LBUTTONDOWN => with_app(|app| {
+                hide_bubble(hwnd, app); // no lo sigue al arrastrarlo
                 app.grab.set(Some(POINT {
                     x: lparam.0 as i16 as i32,
                     y: (lparam.0 >> 16) as i16 as i32,

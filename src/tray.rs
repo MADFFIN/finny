@@ -1,7 +1,6 @@
-use crate::character::Entry;
 use windows::{
     Win32::{Foundation::*, UI::Shell::*, UI::WindowsAndMessaging::*},
-    core::{HSTRING, Result, w},
+    core::{Result, w},
 };
 
 /// Mensaje que recibe la ventana cuando se usa el ratón sobre el icono.
@@ -33,42 +32,23 @@ pub unsafe fn remove(hwnd: HWND) {
     let _ = unsafe { Shell_NotifyIconW(NIM_DELETE, &id(hwnd)) };
 }
 
-/// Identificador en el menú del primer personaje; los demás van a continuación.
-const FIRST_CHARACTER: usize = 100;
-
 pub enum Choice {
-    /// Posición en la lista de personajes.
-    Character(usize),
+    Character,
+    Name,
     Autostart,
     Exit,
 }
 
 /// Abre el menú junto al ratón. Devuelve `None` si se cierra sin elegir nada.
-pub unsafe fn show_menu(
-    hwnd: HWND,
-    characters: &[Entry],
-    current: &str,
-    autostart: bool,
-) -> Result<Option<Choice>> {
-    let check = |on| if on { MF_CHECKED } else { MF_UNCHECKED };
+pub unsafe fn show_menu(hwnd: HWND, autostart: bool) -> Result<Option<Choice>> {
     unsafe {
-        let submenu = CreatePopupMenu()?;
-        for (index, entry) in characters.iter().enumerate() {
-            let flags = MF_STRING | check(entry.id == current);
-            let name = HSTRING::from(&entry.name);
-            AppendMenuW(submenu, flags, FIRST_CHARACTER + index, &name)?;
-        }
         let menu = CreatePopupMenu()?;
-        // Al destruir el menú se destruye también el submenú.
-        AppendMenuW(menu, MF_POPUP, submenu.0 as usize, w!("Personaje"))?;
-        AppendMenuW(
-            menu,
-            MF_STRING | check(autostart),
-            1,
-            w!("Arrancar con Windows"),
-        )?;
+        let check = if autostart { MF_CHECKED } else { MF_UNCHECKED };
+        AppendMenuW(menu, MF_STRING, 1, w!("Elegir mascota…"))?;
+        AppendMenuW(menu, MF_STRING, 2, w!("Cambiar nombre…"))?;
+        AppendMenuW(menu, MF_STRING | check, 3, w!("Arrancar con Windows"))?;
         AppendMenuW(menu, MF_SEPARATOR, 0, None)?;
-        AppendMenuW(menu, MF_STRING, 2, w!("Salir"))?;
+        AppendMenuW(menu, MF_STRING, 4, w!("Salir"))?;
         let mut cursor = POINT::default();
         GetCursorPos(&mut cursor)?;
         // Windows exige el foco para que el menú se cierre al hacer clic fuera.
@@ -77,11 +57,11 @@ pub unsafe fn show_menu(
         let chosen = TrackPopupMenu(menu, flags, cursor.x, cursor.y, None, hwnd, None);
         DestroyMenu(menu)?;
         Ok(match chosen.0 {
-            1 => Some(Choice::Autostart),
-            2 => Some(Choice::Exit),
-            id => (id as usize)
-                .checked_sub(FIRST_CHARACTER)
-                .map(Choice::Character),
+            1 => Some(Choice::Character),
+            2 => Some(Choice::Name),
+            3 => Some(Choice::Autostart),
+            4 => Some(Choice::Exit),
+            _ => None,
         })
     }
 }
