@@ -1,0 +1,93 @@
+"""Lienzo, formas y accesorios comunes a todos los personajes."""
+import math,os,struct,zlib
+
+CHARACTERS=os.path.join(os.path.dirname(__file__),'../../characters')
+W_,H_=56,60  # tamaño de un fotograma
+# paleta del panda; cada personaje cambia lo que necesita
+K=(3,3,6,255);N=(16,14,36,255);B=(48,42,50,255);W=(250,250,248,255);S=(196,194,212,255);P=(240,166,163,255);T=(240,120,130,255)
+RD=(214,48,56,255);RS=(150,28,44,255);CY=(64,190,220,255);YE=(255,232,150,255);YS=(236,190,92,255)
+VI=(132,98,236,255);VS=(92,62,182,255);VL=(176,150,255,255)
+
+class C:
+    def __init__(s): s.g={}
+    def el(s,cx,cy,rx,ry,a=0,n=2):
+        a=math.radians(a);o=set()
+        for y in range(-10,H_+10):
+            for x in range(-10,W_+10):
+                dx,dy=x-cx,y-cy;u=dx*math.cos(a)+dy*math.sin(a);v=-dx*math.sin(a)+dy*math.cos(a)
+                if abs(u/rx)**n+abs(v/ry)**n<=1:o.add((x,y))
+        return o
+    def fill(s,pts,c,clip=None):
+        for p in pts:
+            if clip is None or p in clip:s.g[p]=c
+    def part(s,pts,c,shade=None,sc=None):
+        """relleno con contorno negro y sombra abajo"""
+        edge={(x+a,y+b) for x,y in pts for a,b in((1,0),(-1,0),(0,1),(0,-1))}-pts
+        s.fill(edge,K);s.fill(pts,c)
+        if shade: s.fill({p for p in pts if (p[0]+shade[0],p[1]+shade[1]) not in pts},sc)
+        return pts
+def m(pts,dx=0): return {(55-x+dx,y) for x,y in pts}
+def outline(s): return {(x+a,y+b) for x,y in s for a,b in((1,0),(-1,0),(0,1),(0,-1))}-s
+def ell(cx,cy,rx,ry,e=2.3): return {(x,y) for x in range(56) for y in range(60) if abs((x-cx)/rx)**e+abs((y-cy)/ry)**e<=1}
+def poly(pts):
+    o=set()
+    for y in range(-5,H_+5):
+        for x in range(-5,W_+5):
+            c=False;j=len(pts)-1
+            for i in range(len(pts)):
+                (xi,yi),(xj,yj)=pts[i],pts[j]
+                if (yi>y)!=(yj>y) and x<(xj-xi)*(y-yi)/(yj-yi)+xi: c=not c
+                j=i
+            if c:o.add((x,y))
+    return o
+def low(c,pts,n,col,clip=None):
+    c.fill({p for p in pts if any((p[0],p[1]+k) not in pts for k in range(1,n+1))},col,clip)
+def over(c,pts,col):
+    for x,y in pts:
+        for a in(-1,0,1):
+            for b in(-1,0,1):
+                if (x+a,y+b) not in c.g:c.g[(x+a,y+b)]=K
+    for p in pts:c.g[p]=col
+def zed(x,y,n): return {(x+i,y) for i in range(n)}|{(x+i,y+n-1) for i in range(n)}|{(x+n-1-i,y+i) for i in range(n)}
+def note(x,y): return {(x+2,y+i) for i in range(6)}|{(x+3,y),(x+4,y+1),(x+3,y+1),(x+4,y+2)}|{(x,y+5),(x+1,y+5),(x,y+6),(x+1,y+6),(x+1,y+4),(x+2,y+6)}
+def save(path,fr,w=W_,h=H_):
+    raw=b''
+    for y in range(h): raw+=b'\0'+b''.join(bytes(f.g.get((x,y)) or (0,0,0,0)) for f in fr for x in range(w))
+    ch=lambda t,d:struct.pack('>I',len(d))+t+d+struct.pack('>I',zlib.crc32(t+d))
+    open(path,'wb').write(b'\x89PNG\r\n\x1a\n'+ch(b'IHDR',struct.pack('>IIBBBBB',w*len(fr),h,8,6,0,0,0))+ch(b'IDAT',zlib.compress(raw,9))+ch(b'IEND',b''))
+# accesorios
+def bucket(c,less=0):
+    b=c.part(poly([(20.5,41),(35,41),(33.4,54),(22,54)]),W)
+    for x,y in b:
+        if (x-20)//3%2==0: c.g[(x,y)]=RS if y>51 else RD
+        elif y>51: c.g[(x,y)]=S
+    pop=set()
+    for cx,cy,r in((21.8,39.6,2.1),(25,38.2,2.4),(28.6,37.6+less,2.5),(32,38.6,2.3),(34,40,1.9)): pop|=c.el(cx,cy,r,r)
+    pop={p for p in pop if p[1]<42}; c.part(pop,YE); low(c,pop,1,YS)
+    for p in((24,38),(29,37+less),(32,39)): c.g[p]=W
+def glasses(c,dy):
+    for x0,col in((16,RD),(31,CY)):
+        r={(x,y+dy) for x in range(x0,x0+9) for y in range(15,21)}-{(x0,15+dy),(x0+8,15+dy),(x0,20+dy),(x0+8,20+dy)}
+        c.part(r,W); i={(x,y+dy) for x in range(x0+1,x0+8) for y in range(16,20)}; c.fill(i,col)
+        c.fill({(x0+2,16+dy),(x0+3,16+dy),(x0+2,17+dy)},W)
+    for x in range(25,31): c.g[(x,16+dy)]=W; c.g[(x,15+dy)]=K; c.g[(x,17+dy)]=S
+    for x in(12,13,14,41,42,43): c.g[(x,16+dy)]=K
+def pad(c,dx=0,dy=0,l=0,r=0):
+    b=poly([(18,41),(22,39.6),(33,39.6),(37,41),(39.6,47),(38.6,50.4),(35.6,50.4),(32.6,47),(22.4,47),(19.4,50.4),(16.4,50.4),(15.4,47)])
+    b={(x+dx,y+dy) for x,y in b}; c.part(b,VI); low(c,b,1,VS)
+    g=lambda x,y,col:c.g.__setitem__((x+dx,y+dy),col)
+    for x in range(23,33): g(x,40,VL)
+    for x,y in((24,42+l),(23,43+l),(24,43+l),(25,43+l),(24,44+l)): g(x,y,W)         # cruceta
+    for x,y,k in((31,42+r,RD),(32,43+r,YE),(30,43+r,CY),(31,44+r,(120,220,130,255))): g(x,y,k)
+    for x in(27,28): g(x,43,W)
+def export(folder,animations,icon,size):
+    """Guarda las seis animaciones, en este orden, y el icono de la bandeja."""
+    d=f'{CHARACTERS}/{folder}';os.makedirs(d,exist_ok=True)
+    for name,frames in zip(('awake','asleep','dancing','watching','gaming','gaming_music'),animations,strict=True):
+        assert all(0<=x<W_ and 0<=y<H_ for f in frames for x,y in f.g),(folder,name,'se sale del fotograma')
+        save(f'{d}/{name}.png',frames)
+    assert all(0<=x<size and 0<=y<size for x,y in icon.g),(folder,'el icono se sale')
+    save(f'{d}/icon.png',[icon],size,size)
+def centered(c,size):
+    xs=[x for x,_ in c.g];ys=[y for _,y in c.g];ax=(size-(max(xs)-min(xs)+1))//2-min(xs);ay=(size-(max(ys)-min(ys)+1))//2-min(ys)
+    c.g={(x+ax,y+ay):k for (x,y),k in c.g.items()};return c

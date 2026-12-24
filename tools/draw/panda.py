@@ -1,0 +1,171 @@
+"""El panda. Su mitad izquierda sale píxel a píxel de la imagen elegida como diseño."""
+from base import *
+
+# K contorno, B pelo oscuro, N su sombra, W blanco, S su sombra, P mejillas
+HALF="""
+......KKKKKK.........
+....KKBBBBBBKK...KKKK
+...KBBBBBBBBBKKKKWWWW
+..KKBBBBBBBBBKKWWWWWW
+..KBBBBBBBBBKWWWWWWWW
+..KNNBBBBBKKWWWWWWWWW
+..KNNNNBBKWWWWWWWWWWW
+..KNNNNNKWWWWWWWWWWWW
+..KKNNNNKWWWWWWWWWWWW
+...KKNNKWWWWWWWWWWWWW
+....KKKKWWWWWWWWWWWWW
+.....KSWWWWWWBBBWWWWW
+.....KSWWWWBBBBBBBWWW
+....KSWWWWBBBBBBBBWWW
+....KWWWWWBBBKKWWBWSS
+...KSWWWWBBBBKKWWBSWW
+...KSWWWWBBBBKKKKWWWW
+...KSWWWWBBBBKKKKWKKK
+...KSWWWWBBBBBBWWWWKK
+...KSSWPPPBBBBWWWWWWK
+...KSSWPPPPPWWWWWKWWK
+....KSSSPPPPWWWWWWKKW
+....KKSSSWWWWWWWWWWWW
+.....KKSSSSWWWWWWWWWW
+......KKSSSSSWWWWWWWW
+......KKKKSSSSSSWWWWW
+.....KBBNKKKKSSSSSSSS
+....KBBBBNNNNKKKKKKKK
+...KBBBBBBBNNNNNNNNNN
+..KBBBBBBBBBBBBNNNNNN
+..KBBBBBBBKBBBBBBBBBB
+.KBBBBBBBKKBBBBBBWWWW
+.KBBBBBBBKBBBBWWWWWWW
+KBBBBBBBBKBBBWWWWWWWW
+KBBBBBBBKKBWWWWWWWWWW
+KBBBBBBBKKSWWWWWWWWWW
+KNBBBBBBKSWWWWWWWWWWW
+KNNBBBBBKSWWWWWWWWWWW
+.KNNNBNNKSWWWWWWWWWWW
+.KNNNNNKKSSWWWWWWWWWW
+..KNNNNKSSSWWWWWWWWWW
+...KKKKSSSSSWWWWWWWWW
+.....KKKSSSSSWWWWWWWW
+.....KBBKKKSSSSWWWWWW
+....KBBBBBBKKSSSSWWWW
+....KBBBBBBBBKKSSSSSS
+....KBNNNBBBBBKKSSSSS
+....KNNNNNNBBNNKKKKKK
+....KKNNNNNNBBNNKK...
+.....KNNNNNNNBNNK....
+.....KKNNNNNNNKKK....
+......KKKKKKKKK......
+""".split()
+assert len(HALF)==52 and all(len(r)==21 for r in HALF),[ (i,len(r)) for i,r in enumerate(HALF) if len(r)!=21]
+ROWS=[r+r[::-1] for r in HALF]
+COL=dict(K=K,N=N,B=B,W=W,S=S,P=P)
+OX,OY=7,8
+def grab(f): return {(x+OX,y+OY):COL[c] for y,r in enumerate(ROWS) for x,c in enumerate(r) if c!='.' and f(min(x,41-x),y)}
+HEAD=grab(lambda x,y:y<=24 or(y==25 and x>=6)or(y==26 and x>=9)or(y==27 and x>=13))
+ARML=[5,4,3,2,2,1,1,0,0,0,0,0,1,1,2,3]
+def in_arm(x,y): return 26<=y<=41 and x<=(9 if 31<=y<=35 else 8 if y in(30,36,37,38,39) else 7 if y>=40 else 7)
+ARMS=grab(in_arm)
+FOOT={42:7,43:9,44:12,45:14,46:15,47:16,48:17,49:16,50:16,51:16}
+FEET=grab(lambda x,y:y>=43 and x<=FOOT[y] or y==42 and 5<=x<=7)
+TORSO=grab(lambda x,y:y>=26 and not in_arm(x,y) and not(y>=43 and x<=FOOT[y]) and not(y==42 and x<=7))
+ARM=[(15,34),(17.6,37),(16.6,41),(15,46),(13.6,49.2),(10,49.2),(8,46.5),(7.4,41.5),(9,38),(11.5,35.4)]
+def turn(deg,k,ox=0,oy=0,fat=1.0):
+    a=math.radians(deg);cx,cy=14.6,38;ux,uy=-.29,.957;o=[]
+    for x,y in ARM:
+        dx,dy=x-cx,y-cy;l=(dx*ux+dy*uy)*k;w=(-dx*uy+dy*ux)*fat
+        dx,dy=l*ux-w*uy,l*uy+w*ux
+        o.append((cx+ox+dx*math.cos(a)-dy*math.sin(a),cy+oy+dx*math.sin(a)+dy*math.cos(a)))
+    return poly(o)
+POSE={'mid':turn(38,.95,.5,.5),'up':turn(112,1.0,.5,.5),'hold':turn(-42,1.0,.5,0),'eat':turn(-120,.95,0,1)}
+def arm(c,p,n=2): c.part(p,B);low(c,p,n,N)
+def torso(c):
+    # lo que asoma del cuerpo cuando el brazo no lo tapa
+    t=poly([(15,33.5),(40,33.5),(42,40),(42,51),(38,56),(17,56),(13,51),(13,40)])
+    c.part(t,B); c.fill({p for p in t if p[1]<38 and abs(p[0]-27.5)<13-(p[1]-34)*2},N)
+    c.fill({(x,y) for x in range(11,45) for y in range(49,53) if (x,y) in t},S)
+    c.g.update(TORSO)
+def feet(c,tap=None):
+    for (x,y),col in FEET.items():
+        up=(tap=='L' and x<28)or(tap=='R' and x>=28); c.g[(x,y-1 if up else y)]=col
+def rest(c,side): c.g.update({p:k for p,k in ARMS.items() if (p[0]<28)==(side=='L')})
+def head(c,dx=0,dy=0,eyes='open',mouth='w'):
+    h=dict(HEAD)
+    def e(col,*pts):
+        for x,y in pts: h[(x+OX,y+OY)]=col; h[(41-x+OX,y+OY)]=col
+    pupil=[(x,y) for x in range(13,17) for y in range(14,18)]
+    if eyes!='open': e(B,*pupil)
+    if eyes=='left':
+        for x0 in(12,24):
+            for x in range(4):
+                for y in range(14,18): h[(x0+x+OX,y+OY)]=K
+            for x in(0,1):
+                for y in(14,15): h[(x0+x+OX,y+OY)]=W
+    if eyes=='shut': e(S,(12,15),(13,16),(14,16),(15,16),(16,15))
+    if eyes=='sleep': e(S,(12,15),(13,16),(14,16),(15,16),(16,15))
+    if eyes=='happy': e(W,(12,16),(13,15),(14,14),(15,15),(16,16))
+    M=[(x,y) for x in range(16,21) for y in(20,21,22)]
+    if mouth!='w': e(W,*M); e(K,(20,20))
+    if mouth=='open': e(K,(18,20),(19,20),(18,21),(19,22),(20,23),(20,22));e(T,(19,21),(20,21),(20,22))
+    if mouth=='chew': e(K,(18,21),(19,21),(20,21))
+    if mouth=='gulp': e(K,*[(x,y) for x in(18,19,20) for y in(20,21,22,23)]);e(T,(19,22),(20,22),(20,21),(19,23),(20,23))
+    if mouth=='small': e(W,(20,20),(20,19));e(K,(19,22),(20,22))
+    if mouth=='tongue': pass
+    for (x,y),col in h.items(): c.g[(x+dx,y+dy)]=col
+def holes(c):
+    for y in range(1,H_-1):
+        for x in range(1,W_-1):
+            if (x,y) not in c.g and all((x+a,y+b) in c.g for a,b in((1,0),(-1,0),(0,1),(0,-1))): c.g[(x,y)]=K
+    return c
+def awake(e): c=C();c.g.update(TORSO);feet(c);rest(c,'L');rest(c,'R');head(c,0,0,e);return c
+def dance(dx,dy,L,R,tap=None,notes=()):
+    c=C();t=C();torso(t)
+    for side,pose in(('L',L),('R',R)):
+        if pose=='down': rest(t,side)
+        else: arm(t,POSE[pose] if side=='L' else m(POSE[pose]))
+    s=int(dx/2)
+    for (x,y),k in t.g.items(): c.g[(x+s,y)]=k
+    feet(c,tap);head(c,dx,dy,'happy','open')
+    for n in notes:over(c,note(*n),W)
+    return holes(c)
+def moved(c,draw,dy):
+    t=C();draw(t)
+    for (x,y),k in t.g.items(): c.g[(x,y+dy)]=k
+def watch(pose='hold',dy=0,mouth='w',less=0):
+    c=C();torso(c);feet(c);moved(c,lambda t:bucket(t,less),4);arm(c,POSE['hold'])
+    if pose=='hold':arm(c,m(POSE['hold']))
+    head(c,0,dy,'open',mouth);moved(c,lambda t:glasses(t,dy),6)
+    if pose=='eat':
+        arm(c,m(POSE['eat']));k={(27,29),(28,29),(27,30),(28,30),(29,29)};c.part(k,YE);c.g[(28,29)]=W
+    return holes(c)
+def game(dx=0,dy=0,l=0,r=0,eyes='open',tongue=False,music=False,notes=(),tilt=0):
+    c=C();torso(c);feet(c);moved(c,lambda t:pad(t,tilt,0,l,r),4)
+    for f,k in((lambda z:z,l),(m,r)):arm(c,{(x+tilt,y+k) for x,y in f(POSE['hold'])})
+    head(c,dx,dy,eyes)
+    for x,y in((19,17),(20,17),(21,17),(22,18)):
+        c.g[(x+dx,y+dy)]=K;c.g[(55-x+dx,y+dy)]=K
+    if tongue:c.fill({(28+dx,30+dy),(29+dx,30+dy),(28+dx,31+dy),(29+dx,31+dy)},T)
+    if music:phones(c,dx,dy)
+    for n in notes:over(c,note(*n),W)
+    return holes(c)
+def phones(c,dx,dy):
+    o=c.el(27.5+dx,22+dy,19.4,15.6,0,2.1);i=c.el(27.5+dx,22+dy,17.6,13.6,0,2.1)
+    c.part({p for p in o-i if p[1]<20+dy},VI)
+    for f in(lambda z:z,lambda z:m(z,2*dx)):
+        cup=c.part(f(c.el(9.2+dx,23.5+dy,2.7,4.6,0,2.5)),VI);low(c,cup,1,VS);c.fill(f({(8+dx,21+dy),(8+dx,22+dy)}),VL)
+def asleep(up,z):
+    c=C();b=c.part(c.el(27.5,51-up*.5,24.3,9.4,0,2.4),B);c.fill({p for p in b if p[1]>54},N)
+    head(c,0,24-up,'sleep','small')
+    for f in(lambda t:t,m):
+        w=c.part(f(c.el(12.5,56,6,2.6,0,2.4)),B);c.fill({p for p in w if p[1]>57},N)
+    c.g={(x,y-LIFT):k for (x,y),k in c.g.items()}
+    for t in z:over(c,t,W)
+    return c
+LIFT=2
+AW=[awake('open'),awake('shut'),awake('open'),awake('left')]
+SL=[asleep(0,[zed(45,23,4)]),asleep(1,[zed(45,22,4),zed(49,13,6)])]
+DA=[dance(-2,0,'down','up','L',[(49,3)]),dance(0,1,'mid','mid',None,[(50,1)]),dance(2,0,'up','down','R',[(2,3)]),dance(0,1,'mid','mid',None,[(1,1)]),dance(0,-1,'up','up',None,[(1,4),(49,4)]),dance(0,1,'mid','mid',None,[(1,2),(49,2)])]
+WA=[watch(),watch('hold',1,'gulp',1),watch('eat',1,'w',1),watch('hold',0,'chew',1),watch('hold',1,'chew',1),watch('hold',0,'chew',1),watch('hold',1,'chew',1)]
+GA=[game(),game(l=1),game(),game(r=1),game(tongue=True),game(tongue=True,r=1),game(-1,0,tongue=True,tilt=-1),game(1,0,tongue=True,tilt=1),game(eyes='shut')]
+GM=[game(-1,0,music=True,notes=[(50,3)]),game(0,1,l=1,music=True,notes=[(50,1)]),game(1,0,music=True,notes=[(1,3)]),game(0,1,r=1,music=True,notes=[(1,1)])]
+if __name__=='__main__':
+    i=C();head(i);export('panda',[AW,SL,DA,WA,GA,GM],centered(i,40),40)
