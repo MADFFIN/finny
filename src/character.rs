@@ -6,6 +6,9 @@ pub struct Character {
     awake: Animation,
     asleep: Animation,
     dancing: Animation,
+    watching: Animation,
+    gaming: Animation,
+    gaming_music: Animation,
 }
 
 pub struct Animation {
@@ -19,6 +22,9 @@ struct CharacterFile {
     awake: AnimationFile,
     asleep: AnimationFile,
     dancing: AnimationFile,
+    watching: AnimationFile,
+    gaming: AnimationFile,
+    gaming_music: AnimationFile,
 }
 
 #[derive(Deserialize)]
@@ -35,13 +41,23 @@ impl Character {
             awake: Animation::load(dir, file.awake, scale)?,
             asleep: Animation::load(dir, file.asleep, scale)?,
             dancing: Animation::load(dir, file.dancing, scale)?,
+            watching: Animation::load(dir, file.watching, scale)?,
+            gaming: Animation::load(dir, file.gaming, scale)?,
+            gaming_music: Animation::load(dir, file.gaming_music, scale)?,
         };
         let size = |animation: &Animation| {
             let frame = &animation.frames[0];
             (frame.width, frame.height)
         };
         let expected = size(&character.awake);
-        if size(&character.asleep) != expected || size(&character.dancing) != expected {
+        let others = [
+            &character.asleep,
+            &character.dancing,
+            &character.watching,
+            &character.gaming,
+            &character.gaming_music,
+        ];
+        if others.into_iter().any(|other| size(other) != expected) {
             return Err("Los fotogramas del personaje no miden todos lo mismo.".into());
         }
         Ok(character)
@@ -52,6 +68,9 @@ impl Character {
             State::Awake => &self.awake,
             State::Asleep => &self.asleep,
             State::Dancing => &self.dancing,
+            State::Watching => &self.watching,
+            State::Gaming => &self.gaming,
+            State::GamingWithMusic => &self.gaming_music,
         }
     }
 }
@@ -76,7 +95,14 @@ mod tests {
     fn loads_the_panda() {
         let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("characters/panda");
         let panda = Character::load(&dir, 2).unwrap();
-        for state in [State::Awake, State::Asleep, State::Dancing] {
+        for state in [
+            State::Awake,
+            State::Asleep,
+            State::Dancing,
+            State::Watching,
+            State::Gaming,
+            State::GamingWithMusic,
+        ] {
             for frame in &panda.animation(state).frames {
                 assert_eq!((frame.width, frame.height), (112, 120));
                 assert_eq!(frame.pixels.len(), 112 * 120);

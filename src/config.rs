@@ -1,4 +1,4 @@
-use crate::music::Rules;
+use crate::{game, music};
 use serde::{Deserialize, de::DeserializeOwned};
 use std::{error::Error, fs, path::Path, time::Duration};
 
@@ -7,7 +7,8 @@ use std::{error::Error, fs, path::Path, time::Duration};
 pub struct Config {
     pub scale: usize,
     sleep_after_minutes: f64,
-    pub music: Rules,
+    pub music: music::Rules,
+    pub games: game::Rules,
 }
 
 impl Default for Config {
@@ -15,7 +16,8 @@ impl Default for Config {
         Self {
             scale: 2,
             sleep_after_minutes: 5.0,
-            music: Rules::default(),
+            music: music::Rules::default(),
+            games: game::Rules::default(),
         }
     }
 }

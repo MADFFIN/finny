@@ -8,6 +8,7 @@ sleep_after_minutes = 5
 
 # Cómo reconocer música en el navegador. Finny baila si la canción trae álbum
 # (YouTube Music) o si se cumple algo de esto. Da igual mayúsculas o minúsculas.
+# Lo que suena y no es música cuenta como vídeo: Finny se pone las gafas 3D.
 # Para ver qué envía cada página: cargo run -- --diagnose
 [music]
 
@@ -32,3 +33,37 @@ title_words = [
 
 # Si el título contiene algo de esto, no es música. Manda sobre las dos listas anteriores.
 not_music_words = ["reaction", "reacción", "reacciona", "tutorial"]
+
+# Cómo reconocer un juego: cuenta el programa que tienes delante si está en `apps`,
+# o si es una ventana sin bordes que ocupa toda la pantalla y no está en `not_games`.
+# Para ver el nombre de cada programa: cargo run -- --diagnose
+[games]
+
+# Siempre son juegos, aunque estén en ventana. Minecraft usa java o javaw.
+apps = ["java.exe", "javaw.exe"]
+
+# Nunca son juegos, aunque ocupen toda la pantalla.
+not_games = [
+    "explorer.exe",
+    "LockApp.exe",
+    "SearchHost.exe",
+    "ShellExperienceHost.exe",
+    "StartMenuExperienceHost.exe",
+    "SnippingTool.exe",
+    "ScreenClippingHost.exe",
+    "ApplicationFrameHost.exe",
+    "chrome.exe",
+    "msedge.exe",
+    "opera.exe",
+    "firefox.exe",
+    "brave.exe",
+    "vivaldi.exe",
+    "vlc.exe",
+    "mpv.exe",
+    "mpc-hc64.exe",
+    "Microsoft.Media.Player.exe",
+    "Spotify.exe",
+    "Discord.exe",
+    "obs64.exe",
+    "POWERPNT.EXE",
+]

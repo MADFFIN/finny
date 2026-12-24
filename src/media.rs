@@ -1,4 +1,8 @@
-use crate::music::{Rules, Track};
+use crate::{
+    game,
+    music::{Rules, Track},
+    state::Sound,
+};
 use std::sync::mpsc::{Sender, channel};
 use windows::{
     Foundation::TypedEventHandler,
@@ -85,15 +89,19 @@ fn subscribe(manager: &SessionManager, events: &Sender<Event>) -> Result<Vec<Sub
         .collect())
 }
 
-/// Si algo de lo que suena es música.
-pub fn music_playing(sessions: &[Session], rules: &Rules) -> bool {
-    sessions
+/// Qué se está reproduciendo. Si suenan varias cosas, la música manda.
+pub fn current_sound(sessions: &[Session], rules: &Rules) -> Sound {
+    let mut playing = sessions
         .iter()
-        .any(|session| is_playing(session) && rules.is_music(&track(session)))
-}
-
-pub fn is_playing(session: &Session) -> bool {
-    status(session) == Some(Status::Playing)
+        .filter(|session| status(session) == Some(Status::Playing))
+        .peekable();
+    if playing.peek().is_none() {
+        Sound::Silence
+    } else if playing.any(|session| rules.is_music(&track(session))) {
+        Sound::Music
+    } else {
+        Sound::Video
+    }
 }
 
 /// Los datos que falten quedan vacíos.
@@ -123,18 +131,36 @@ fn status(session: &Session) -> Option<Status> {
 }
 
 /// Modo diagnóstico: escribe en la consola todo lo que envía cada aplicación. No guarda nada.
-pub fn diagnose(rules: &Rules) -> Result<()> {
-    println!("Escuchando lo que suena. Ctrl+C para salir.");
+pub fn diagnose(rules: &Rules, games: game::Rules) -> Result<()> {
+    println!("Mirando lo que suena y qué programa está delante. Ctrl+C para salir.");
+    std::thread::spawn(move || {
+        let mut last = None;
+        loop {
+            let window = game::foreground();
+            if window != last {
+                if let Some(window) = &window {
+                    let game = if games.is_game(window) { "sí" } else { "no" };
+                    let full = if window.fullscreen { "sí" } else { "no" };
+                    println!(
+                        "\ndelante: {}, pantalla completa: {full}, juego: {game}",
+                        window.app
+                    );
+                }
+                last = window;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(500));
+        }
+    });
     let start = std::time::Instant::now();
     watch(|sessions| {
         println!(
-            "\n[{:.1} s] sesiones: {}, música: {}",
+            "\n[{:.1} s] sesiones: {}, suena: {}",
             start.elapsed().as_secs_f32(),
             sessions.len(),
-            if music_playing(sessions, rules) {
-                "sí"
-            } else {
-                "no"
+            match current_sound(sessions, rules) {
+                Sound::Silence => "nada",
+                Sound::Music => "música",
+                Sound::Video => "vídeo",
             }
         );
         for session in sessions {

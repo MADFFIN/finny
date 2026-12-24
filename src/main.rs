@@ -3,6 +3,7 @@
 
 mod character;
 mod config;
+mod game;
 mod media;
 mod music;
 mod position;
@@ -35,7 +36,7 @@ fn start() -> Result<(), Box<dyn Error>> {
 
     let config = config::Config::load(&root.join("finny.toml"))?;
     if env::args().any(|arg| arg == "--diagnose") {
-        return Ok(media::diagnose(&config.music)?);
+        return Ok(media::diagnose(&config.music, config.games)?);
     }
 
     let dir = root.join("characters/panda");

@@ -1,11 +1,11 @@
 use crate::{
     character::Character,
     config::Config,
-    media,
+    game, media,
     music::Rules,
     position,
     sprite::Sprite,
-    state::{self, State},
+    state::{self, Sound, State},
     tray,
 };
 use std::{
@@ -16,8 +16,8 @@ use std::{
 use windows::{
     Win32::{
         Foundation::*, Graphics::Gdi::*, System::LibraryLoader::GetModuleHandleW,
-        System::SystemInformation::GetTickCount, UI::HiDpi::*, UI::Input::KeyboardAndMouse::*,
-        UI::WindowsAndMessaging::*,
+        System::SystemInformation::GetTickCount, UI::Accessibility::*, UI::HiDpi::*,
+        UI::Input::KeyboardAndMouse::*, UI::WindowsAndMessaging::*,
     },
     core::{Result, w},
 };
@@ -26,16 +26,21 @@ use windows::{
 const TIMER_FRAME: usize = 1;
 /// Mira si toca dormirse o despertar.
 const TIMER_IDLE: usize = 2;
+/// Vuelve a mirar si hay un juego delante, un rato después de cambiar de ventana.
+const TIMER_GAME: usize = 3;
 
-/// Llega del hilo multimedia cuando empieza o para la música (`wparam` es 1 o 0).
-const WM_MUSIC: u32 = WM_APP + 2;
+/// Llega del hilo multimedia cuando cambia lo que suena (`wparam` es un `Sound`).
+const WM_SOUND: u32 = WM_APP + 2;
 
 struct App {
     character: Character,
     sleep_after: Duration,
     state: Cell<State>,
     frame: Cell<usize>,
-    music: Cell<bool>,
+    sound: Cell<Sound>,
+    games: game::Rules,
+    gaming: Cell<bool>,
+    hwnd: Cell<HWND>,
     icon: Vec<u8>,
     position_file: PathBuf,
     /// Dónde lo dejó el usuario; `None` si nunca lo ha movido.
@@ -66,7 +71,10 @@ pub fn run(
             sleep_after: config.sleep_after(),
             state: Cell::new(State::Awake),
             frame: Cell::new(0),
-            music: Cell::new(false),
+            sound: Cell::new(Sound::Silence),
+            games: config.games,
+            gaming: Cell::new(false),
+            hwnd: Cell::default(),
             icon,
             saved: Cell::new(saved),
             position_file,
@@ -107,12 +115,24 @@ pub fn run(
             None,
         )?;
         with_app(|app| {
+            app.hwnd.set(hwnd);
+            app.gaming.set(game_in_front(app));
             show_frame(hwnd, app, 0);
             update_state(hwnd, app);
             tray::add(hwnd, &app.icon);
         });
         let _ = ShowWindow(hwnd, SW_SHOWNOACTIVATE);
-        watch_music(hwnd, config.music);
+        watch_sound(hwnd, config.music);
+        // Windows avisa en este mismo hilo cada vez que otra ventana pasa delante.
+        SetWinEventHook(
+            EVENT_SYSTEM_FOREGROUND,
+            EVENT_SYSTEM_FOREGROUND,
+            None,
+            Some(on_foreground),
+            0,
+            0,
+            WINEVENT_OUTOFCONTEXT,
+        );
 
         let mut msg = MSG::default();
         while GetMessageW(&mut msg, None, 0, 0).0 > 0 {
@@ -217,28 +237,55 @@ unsafe fn show_frame(hwnd: HWND, app: &App, index: usize) {
     }
 }
 
-/// Escucha la música en su propio hilo, para que una aplicación lenta no congele a Finny.
-fn watch_music(hwnd: HWND, rules: Rules) {
+/// Escucha lo que suena en su propio hilo, para que una aplicación lenta no congele a Finny.
+fn watch_sound(hwnd: HWND, rules: Rules) {
     let hwnd = hwnd.0 as usize; // `HWND` no puede pasar a otro hilo, pero `PostMessageW` sí lo admite
     std::thread::spawn(move || {
-        let mut last = false;
+        let mut last = Sound::Silence;
         let result = media::watch(|sessions| {
-            let mut playing = media::music_playing(sessions, &rules);
-            if last && !playing && sessions.iter().any(media::is_playing) {
-                // Al cambiar de canción, el álbum llega unas décimas después que el título.
+            let mut sound = media::current_sound(sessions, &rules);
+            if sound == Sound::Video && last != Sound::Video {
+                // El álbum llega unas décimas después que el título: puede acabar siendo música.
                 std::thread::sleep(Duration::from_millis(500));
-                playing = media::music_playing(sessions, &rules);
+                sound = media::current_sound(sessions, &rules);
             }
-            if playing != last {
-                last = playing;
+            if sound != last {
+                last = sound;
                 let hwnd = HWND(hwnd as *mut _);
                 let _ = unsafe {
-                    PostMessageW(Some(hwnd), WM_MUSIC, WPARAM(playing as usize), LPARAM(0))
+                    PostMessageW(Some(hwnd), WM_SOUND, WPARAM(sound as usize), LPARAM(0))
                 };
             }
         });
         if let Err(error) = result {
-            eprintln!("sin datos de música: {error}");
+            eprintln!("sin datos de lo que suena: {error}");
+        }
+    });
+}
+
+fn game_in_front(app: &App) -> bool {
+    game::foreground().is_some_and(|window| app.games.is_game(&window))
+}
+
+extern "system" fn on_foreground(
+    _: HWINEVENTHOOK,
+    _: u32,
+    _: HWND,
+    _: i32,
+    _: i32,
+    _: u32,
+    _: u32,
+) {
+    with_app(|app| {
+        let hwnd = app.hwnd.get();
+        unsafe {
+            if game_in_front(app) {
+                app.gaming.set(true);
+                update_state(hwnd, app);
+            }
+            // Dos segundos de margen: para no soltar el mando si vuelves enseguida, y porque
+            // un juego puede tardar en ocupar toda la pantalla.
+            SetTimer(Some(hwnd), TIMER_GAME, 2000, None);
         }
     });
 }
@@ -246,7 +293,7 @@ fn watch_music(hwnd: HWND, rules: Rules) {
 unsafe fn update_state(hwnd: HWND, app: &App) {
     unsafe {
         let idle = idle_time();
-        let state = state::decide(app.music.get(), idle, app.sleep_after);
+        let state = state::decide(app.gaming.get(), app.sound.get(), idle, app.sleep_after);
         if state != app.state.replace(state) {
             show_frame(hwnd, app, 0);
         }
@@ -335,10 +382,19 @@ extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM)
             WM_TIMER => with_app(|app| match wparam.0 {
                 TIMER_FRAME => show_frame(hwnd, app, app.frame.get() + 1),
                 TIMER_IDLE => update_state(hwnd, app),
+                TIMER_GAME => {
+                    let _ = KillTimer(Some(hwnd), TIMER_GAME);
+                    app.gaming.set(game_in_front(app));
+                    update_state(hwnd, app);
+                }
                 _ => {}
             }),
-            WM_MUSIC => with_app(|app| {
-                app.music.set(wparam.0 == 1);
+            WM_SOUND => with_app(|app| {
+                app.sound.set(match wparam.0 {
+                    x if x == Sound::Music as usize => Sound::Music,
+                    x if x == Sound::Video as usize => Sound::Video,
+                    _ => Sound::Silence,
+                });
                 update_state(hwnd, app);
             }),
             WM_LBUTTONDOWN => with_app(|app| {

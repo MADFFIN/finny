@@ -17,7 +17,7 @@ Una mascota de escritorio en pixel art que reacciona a lo que pasa en el PC. El 
 | Posición inicial | Inferior derecha del monitor principal |
 | Arrastrar | Sí, y recuerda la posición. Si ese monitor ya no está, vuelve a la inicial |
 | Tamaño | Sprites de 56×60 a escala ×2, siempre entera. Configurable |
-| Estados | Bailando si suena música; si no, dormido tras 5 minutos inactivo; si no, despierto |
+| Estados | Por orden: jugando (con cascos si suena música), bailando con música, viendo un vídeo si se reproduce otra cosa, dormido tras 5 minutos inactivo y, si no, despierto |
 | Tiempo para dormirse | 5 minutos, configurable |
 | Navegador | Prudente: solo baila con señales claras de música. Listas ampliables en la configuración |
 | Salir | Icono en la bandeja del sistema |
@@ -52,6 +52,15 @@ Spotify Web: el usuario confirmó que baila; no se registraron sus datos.
 
 Sin medir: canales «Topic», anuncios e incógnito.
 
+## Regla de los juegos
+
+Windows avisa cuando cambia la ventana que está delante (`SetWinEventHook`). Solo se leen el nombre del ejecutable y el tamaño y estilo de la ventana. Es un juego si:
+
+1. Está en `apps` (`java.exe` y `javaw.exe` por Minecraft), aunque esté en ventana.
+2. O no tiene barra de título, no está maximizada, ocupa todo el monitor y no está en `not_games`.
+
+Probado por el usuario con Minecraft. Al salir del juego, Finny espera 2 segundos antes de soltar el mando. Si una ventana pasa a pantalla completa sin cambiar de ventana, no se detecta hasta el siguiente cambio.
+
 ## Etapas
 
 1. Finny quieto en la esquina, con fondo transparente.
@@ -67,7 +76,7 @@ Objetivo: menos de 20 MB de RAM y cerca del 0 % de CPU en reposo. Se mide en cad
 
 - No se ve sobre juegos en pantalla completa exclusiva.
 - Encima de un juego sin bordes puede añadir latencia o quitar FPS. Hay que medirlo.
-- Los botones de un mando no suelen contar como actividad.
+- Los botones de un mando no suelen contar como actividad: fuera de un juego reconocido, Finny puede dormirse.
 - Chromium marca todo como música y no envía la web de origen. Se perderán canciones sin álbum ni palabras clave, y algún vídeo puede colarse.
 
 ## Medición final (2026-12-24, versión release)
@@ -82,3 +91,4 @@ Objetivo: menos de 20 MB de RAM y cerca del 0 % de CPU en reposo. Se mide en cad
 - RAM: unos 21 MB en total, de los que unos 3 MB son solo de Finny; el resto son sobre todo DLL compartidas de Windows. Supera por poco el objetivo de 20 MB.
 - Sueño: se durmió a los 300,3 s de inactividad y despertó 0,94 s después de volver.
 - FPS en Minecraft: el usuario no notó diferencia. No se midió con precisión.
+- Con vídeo o jugando: 0 ms de CPU en 30 y 20 s; entre 22 y 23 MB de RAM en total.
