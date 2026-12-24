@@ -1,9 +1,10 @@
 use crate::{
+    autostart,
     character::Character,
     config::Config,
     game, media,
     music::Rules,
-    position,
+    position, show_error,
     sprite::Sprite,
     state::{self, Sound, State},
     tray,
@@ -242,7 +243,7 @@ fn watch_sound(hwnd: HWND, rules: Rules) {
     let hwnd = hwnd.0 as usize; // `HWND` no puede pasar a otro hilo, pero `PostMessageW` sí lo admite
     std::thread::spawn(move || {
         let mut last = Sound::Silence;
-        let result = media::watch(|sessions| {
+        let mut on_change = |sessions: &[_]| {
             let mut sound = media::current_sound(sessions, &rules);
             if sound == Sound::Video && last != Sound::Video {
                 // El álbum llega unas décimas después que el título: puede acabar siendo música.
@@ -256,9 +257,11 @@ fn watch_sound(hwnd: HWND, rules: Rules) {
                     PostMessageW(Some(hwnd), WM_SOUND, WPARAM(sound as usize), LPARAM(0))
                 };
             }
-        });
-        if let Err(error) = result {
+        };
+        // Recién iniciada la sesión, el servicio multimedia puede no estar listo.
+        while let Err(error) = media::watch(&mut on_change) {
             eprintln!("sin datos de lo que suena: {error}");
+            std::thread::sleep(Duration::from_secs(30));
         }
     });
 }
@@ -436,10 +439,19 @@ extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM)
             // El tamaño va en píxeles enteros: no se adapta a la escala de cada monitor.
             WM_DPICHANGED => {}
             tray::WM_TRAY => {
-                if matches!(lparam.0 as u32, WM_LBUTTONUP | WM_RBUTTONUP)
-                    && tray::exit_chosen(hwnd) == Ok(true)
-                {
-                    let _ = DestroyWindow(hwnd);
+                if matches!(lparam.0 as u32, WM_LBUTTONUP | WM_RBUTTONUP) {
+                    let autostart = autostart::is_enabled();
+                    match tray::show_menu(hwnd, autostart) {
+                        Ok(Some(tray::Choice::Autostart)) => {
+                            if let Err(error) = autostart::set(!autostart) {
+                                show_error(&format!("No puedo cambiar el arranque: {error}"));
+                            }
+                        }
+                        Ok(Some(tray::Choice::Exit)) => {
+                            let _ = DestroyWindow(hwnd);
+                        }
+                        Ok(None) | Err(_) => {}
+                    }
                 }
             }
             WM_DESTROY => {

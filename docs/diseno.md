@@ -21,7 +21,8 @@ Una mascota de escritorio en pixel art que reacciona a lo que pasa en el PC. El 
 | Tiempo para dormirse | 5 minutos, configurable |
 | Navegador | Prudente: solo baila con señales claras de música. Listas ampliables en la configuración |
 | Salir | Icono en la bandeja del sistema |
-| Arranque con Windows | No en esta versión |
+| Arranque con Windows | Opcional, desde el menú de la bandeja. Usa la clave `Run` del usuario, sin permisos de administrador |
+| Abrirlo dos veces | La segunda copia se cierra sola |
 
 ## Formas de construirlo
 

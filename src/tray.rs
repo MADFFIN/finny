@@ -32,11 +32,19 @@ pub unsafe fn remove(hwnd: HWND) {
     let _ = unsafe { Shell_NotifyIconW(NIM_DELETE, &id(hwnd)) };
 }
 
-/// Abre el menú junto al ratón. Devuelve `true` si se eligió «Salir».
-pub unsafe fn exit_chosen(hwnd: HWND) -> Result<bool> {
+pub enum Choice {
+    Autostart,
+    Exit,
+}
+
+/// Abre el menú junto al ratón. Devuelve `None` si se cierra sin elegir nada.
+pub unsafe fn show_menu(hwnd: HWND, autostart: bool) -> Result<Option<Choice>> {
     unsafe {
         let menu = CreatePopupMenu()?;
-        AppendMenuW(menu, MF_STRING, 1, w!("Salir"))?;
+        let check = if autostart { MF_CHECKED } else { MF_UNCHECKED };
+        AppendMenuW(menu, MF_STRING | check, 1, w!("Arrancar con Windows"))?;
+        AppendMenuW(menu, MF_SEPARATOR, 0, None)?;
+        AppendMenuW(menu, MF_STRING, 2, w!("Salir"))?;
         let mut cursor = POINT::default();
         GetCursorPos(&mut cursor)?;
         // Windows exige el foco para que el menú se cierre al hacer clic fuera.
@@ -44,7 +52,11 @@ pub unsafe fn exit_chosen(hwnd: HWND) -> Result<bool> {
         let flags = TPM_RETURNCMD | TPM_NONOTIFY | TPM_RIGHTBUTTON;
         let chosen = TrackPopupMenu(menu, flags, cursor.x, cursor.y, None, hwnd, None);
         DestroyMenu(menu)?;
-        Ok(chosen.0 == 1)
+        Ok(match chosen.0 {
+            1 => Some(Choice::Autostart),
+            2 => Some(Choice::Exit),
+            _ => None,
+        })
     }
 }
 
