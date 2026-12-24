@@ -18,9 +18,47 @@ pub enum Reaction {
     Dragged,
     Landing,
     Waking,
+    Looking,
+    Waving,
+    Stretching,
+    Hopping,
+    Eating,
+}
+
+/// Lo que hace por su cuenta cuando está despierto y tranquilo.
+const ACTIONS: [Reaction; 5] = [
+    Reaction::Looking,
+    Reaction::Waving,
+    Reaction::Stretching,
+    Reaction::Hopping,
+    Reaction::Eating,
+];
+
+/// Elige al azar qué hacer, distinto de `last`, y los milisegundos hasta la siguiente vez.
+pub fn next_action(last: Option<Reaction>, random: u64) -> (Reaction, u32) {
+    let others = ACTIONS.into_iter().filter(|&action| Some(action) != last);
+    let count = others.clone().count();
+    let action = others.cycle().nth(random as usize % count);
+    (
+        action.expect("hay varias acciones"),
+        next_wait(random >> 32),
+    )
+}
+
+/// Entre 20 y 60 segundos.
+pub fn next_wait(random: u64) -> u32 {
+    20_000 + (random % 40_001) as u32
 }
 
 impl Reaction {
+    /// Responde al ratón: se termina aunque cambie lo que pasa en el PC.
+    pub fn is_answer(self) -> bool {
+        matches!(
+            self,
+            Self::Happy | Self::Dizzy | Self::Dragged | Self::Landing
+        )
+    }
+
     /// Cuántas veces se repite; `None` si dura hasta que se le suelta.
     pub fn rounds(self) -> Option<usize> {
         match self {
@@ -143,6 +181,25 @@ mod tests {
         assert_eq!((&quick[..4], quick[4]), (&happy[..4], Reaction::Dizzy));
         // Después de marearse vuelve a contar desde cero.
         assert_eq!(add([21_300, 21_400, 21_500, 21_600, 30_000]), happy);
+    }
+
+    #[test]
+    fn acts_at_random_without_repeating() {
+        let mut last = None;
+        let mut seen = Vec::new();
+        for n in 0..1000_u64 {
+            // Mezcla los bits: sin esto los últimos siguen un ciclo fijo.
+            let random = n.wrapping_mul(0x9E37_79B9_7F4A_7C15);
+            let random = random ^ (random >> 29);
+            let (action, wait) = next_action(last, random);
+            assert_ne!(Some(action), last);
+            assert!((20_000..=60_000).contains(&wait));
+            if !seen.contains(&action) {
+                seen.push(action);
+            }
+            last = Some(action);
+        }
+        assert_eq!(seen.len(), ACTIONS.len());
     }
 
     #[test]

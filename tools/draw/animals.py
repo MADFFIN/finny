@@ -36,8 +36,8 @@ def mouth_(c,s,M,mouth,y):
     if mouth=='chew': c.fill({(x,y+1) for x in range(25,31)},s.mouth)
     if mouth=='small': c.fill({(26,y+1),(27,y+2),(28,y+2),(29,y+1)},s.mouth)
 def cat_eyes(c,s,eyes='open'):
-    if eyes not in('open','left'): return closed(c,s,eyes)
-    k=-1 if eyes=='left' else 0
+    if eyes not in('open','left','right'): return closed(c,s,eyes)
+    k={'left':-1,'right':1}.get(eyes,0)
     for f in(ID,m):
         e=ell(18.5,21.5,3.2,3.7,2.4);c.fill(f(outline(e)),s.ring);c.fill(f(e),s.eye)
     for x in(17+k,35+k): c.fill({(x+a,y) for a in range(4) for y in range(19,25)}-{(x,24),(x+3,24)},s.K);c.fill({(x,19),(x+1,19),(x,20),(x+1,20)},WH);c.fill({(x+2,23)},s.eye)
@@ -63,10 +63,10 @@ def fox_head(c,s,eyes='open',mouth='w'):
     w|={p for p in H if p[1]>=29}
     c.fill(w,s.W);c.fill({p for p in w if (p[0],p[1]+2) not in H},s.S)
     for f in(ID,m):
-        if eyes in('open','left'): c.fill(f(ell(18.5,21,2.3,3.1,2.4)),s.K);c.fill(f({(16,18),(15,19)}),s.K)
+        if eyes in('open','left','right'): c.fill(f(ell(18.5,21,2.3,3.1,2.4)),s.K);c.fill(f({(16,18),(15,19)}),s.K)
         c.fill(f({(13,16),(14,15),(15,15)}),s.W)
-    k=-1 if eyes=='left' else 0
-    if eyes in('open','left'):
+    k={'left':-1,'right':1}.get(eyes,0)
+    if eyes in('open','left','right'):
         for x in(17+k,36+k): c.fill({(x,19),(x+1,19),(x,20),(x+1,20)},WH)
     else: closed(c,s,eyes,16)
     c.fill({(x,26) for x in range(25,31)}|{(x,27) for x in range(25,31)}|{(x,28) for x in range(26,30)},s.K);c.fill({(26,26)},(130,120,130,255))
@@ -82,8 +82,8 @@ def coon_head(c,s,eyes='open',mouth='w'):
     c.fill(mask,s.M);c.fill({p for p in H if abs(p[0]-27.5)<1.6 and p[1]<21},s.M)
     c.fill(ell(27.5,28.4,6.8,4.4,2.3)&H,s.W);c.fill({p for p in H if p[1]>=30 and abs(p[0]-27.5)<17},s.W)
     c.fill({p for p in H if p[1]>=30 and abs(p[0]-27.5)<17 and (p[0],p[1]+2) not in H},s.S)
-    k=-1 if eyes=='left' else 0
-    if eyes in('open','left'):
+    k={'left':-1,'right':1}.get(eyes,0)
+    if eyes in('open','left','right'):
         for f in(ID,m): c.fill(f(ell(18.5,21.5,2.7,3.3,2.4)),s.K)
         for x in(17+k,36+k): c.fill({(x,19),(x+1,19),(x,20),(x+1,20)},WH)
         for x in(20+k,37+k): c.g[(x,23)]=s.N
@@ -102,7 +102,7 @@ def capy_head(c,s,eyes='open',mouth='w',fruit=True):
           c.fill(f({(x,19) for x in range(14,20)}),s.lid);c.fill(f({(x,20) for x in range(14,20)}|{(13,21)}),s.K)
         c.fill(f(ell(23.6,25.4,1.5,1.2)),s.K);c.fill(f(ell(12.6,26,2,1.2)),s.P)
     if eyes not in('shut','sleep'):
-        for x in((15,37) if eyes=='left' else (16,38)): c.g[(x,21)]=WH
+        for x in((15,37) if eyes=='left' else (17,39) if eyes=='right' else (16,38)): c.g[(x,21)]=WH
     M=({(27,27),(28,27),(27,28),(28,28),(27,29),(28,29),(26,30),(29,30),(25,30),(30,30),(24,29),(31,29),(23,29),(32,29)});mouth_(c,s,M,mouth,27)
     if fruit: orange(c,s)
 def orange(c,s):
@@ -299,6 +299,11 @@ def react(s,lift=0,dx=0,dy=0,eyes='happy',mouth='open',L='down',R='down',kick=(0
     # el capibara no se ríe: cierra los ojos, a gusto
     head(c,s,dx,dy,'shut' if s is CAP and eyes=='happy' else eyes,mouth,-max(dy,0) if s is CAP else 0)
     return o.finish(fin(c,s,61),lift,hearts)
+def eating(s,food,eaten,dy=0,up=0,eyes='open',mouth='w'):
+    c=C();tail(c,s);torso(c,s);feet(c,s);head(c,s,0,dy,eyes,mouth,-dy if s is CAP else 0);food(c,eaten,-up)
+    for right in(False,True): arm(c,s,'hold',right,-up,-2 if right else 2)
+    food(c,eaten,-up,True);return fin(c,s)
+FOOD={FOX:base.drumstick,COON:base.cookie,CAP:base.melon}  # los demás, gatos: pescado
 def build(s):
     setup(s);cap=s is CAP
     AW=[awake(s),awake(s,'shut',-1),awake(s,'open',-2),awake(s,'left',-2)]
@@ -310,7 +315,7 @@ def build(s):
     WA=[watch(s),watch(s,'hold',1,'gulp',1,-2),watch(s,'eat',1,'w',1),watch(s,'hold',0,'chew',1),watch(s,'hold',1,'chew',1,-1),watch(s,'hold',0,'chew',1),watch(s,'hold',1,'chew',1,-1)]
     GA=[game(s),game(s,l=1),game(s),game(s,r=1),game(s,tongue=True,w=-2),game(s,tongue=True,r=1,w=-2),game(s,-1,0,tongue=True,tilt=-1,w=-3),game(s,1,0,tongue=True,tilt=1),game(s,eyes='shut')]
     GM=[game(s,-1,0,music=True,w=1),game(s,0,1,l=1,music=True,w=-2,notes=[(49,1)] if cap else [(25,1)]),game(s,1,0,music=True,w=-4),game(s,0,1,r=1,music=True,w=-2,notes=[(1,1)] if cap else [(26,1)])]
-    return [AW,SL,DA,WA,GA,GM]+o.reactions(partial(react,s),lambda *a:fin(lying(s,*a),s),5)
+    return [AW,SL,DA,WA,GA,GM]+o.reactions(partial(react,s),lambda *a:fin(lying(s,*a),s),5)+o.idles(partial(react,s),partial(eating,s),FOOD.get(s,base.fish))
 # carpeta de cada uno en `characters`
 FOLDERS=dict(raccoon=COON,fox=FOX,capybara=CAP,cat_black=CATS['negro'],cat_orange=CATS['naranja'],cat_siamese=CATS['siames'],cat_tuxedo=CATS['esmoquin'],cat_calico=CATS['calico'],cat_gray=CATS['gris'])
 if __name__=='__main__':

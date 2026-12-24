@@ -76,7 +76,7 @@ def turn(deg,k,ox=0,oy=0,fat=1.0):
         dx,dy=l*ux-w*uy,l*uy+w*ux
         o.append((cx+ox+dx*math.cos(a)-dy*math.sin(a),cy+oy+dx*math.sin(a)+dy*math.cos(a)))
     return poly(o)
-POSE={'mid':turn(38,.95,.5,.5),'up':turn(112,1.0,.5,.5),'hold':turn(-42,1.0,.5,0),'eat':turn(-120,.95,0,1)}
+POSE={'mid':turn(38,.95,.5,.5),'up':turn(112,1.0,.5,.5),'hold':turn(-42,1.0,.5,0),'eat':turn(-120,.95,0,1),'wave':turn(80,1.0,.5,.5)}
 def arm(c,p,n=2): c.part(p,B);low(c,p,n,N)
 def torso(c):
     # lo que asoma del cuerpo cuando el brazo no lo tapa
@@ -94,11 +94,11 @@ def head(c,dx=0,dy=0,eyes='open',mouth='w'):
         for x,y in pts: h[(x+OX,y+OY)]=col; h[(41-x+OX,y+OY)]=col
     pupil=[(x,y) for x in range(13,17) for y in range(14,18)]
     if eyes!='open': e(B,*pupil)
-    if eyes=='left':
-        for x0 in(12,24):
+    if eyes in('left','right'):
+        for x0 in((12,24) if eyes=='left' else (14,26)):
             for x in range(4):
                 for y in range(14,18): h[(x0+x+OX,y+OY)]=K
-            for x in(0,1):
+            for x in((0,1) if eyes=='left' else (2,3)):
                 for y in(14,15): h[(x0+x+OX,y+OY)]=W
     if eyes=='shut': e(S,(12,15),(13,16),(14,16),(15,16),(16,15))
     if eyes=='sleep': e(S,(12,15),(13,16),(14,16),(15,16),(16,15))
@@ -202,6 +202,28 @@ def reactions(react,lying,up=0):
         [react(0,0,4,'shut','small','mid','mid'),react(0,0,2,'shut','w','mid','mid'),react(0,0,-1,'open','w'),react(0,0,0,'open','w')],
         [lying('half','small',0),lying('sleep','small',0),lying('half','small',1),react(0,0,3,'half','w'),react(0,0,1,'shut','yawn','mid','mid'),react(0,0,-1,'shut','yawn','up','up'),
          react(0,1,-1,'shut','yawn','up','up'),react(0,0,1,'happy','w','mid','mid'),react(0,0,0,'shut','w')]]
+def bamboo(c,eaten,dy,front=False):
+    """Caña que sujeta con las dos manos; `eaten` son las filas que ya se ha comido y `front`, lo que va por delante de las manos."""
+    g,d,l=(126,190,74,255),(78,140,52,255),(176,222,112,255);top=32+eaten+dy
+    if front:
+        leaf=poly([(29.5,43+dy),(32,38.5+dy),(38.5,36.5+dy),(36.4,41.4+dy),(31,44+dy)]);c.part(leaf,g);low(c,leaf,1,d);return
+    b=c.part({(x,y) for x in range(26,30) for y in range(top,53+dy)},g)
+    for x,y in b:
+        if x==26: c.g[(x,y)]=l
+        if x==29 or (y-dy)%6==2: c.g[(x,y)]=d
+def eating(food,eaten,dy=0,up=0,eyes='open',mouth='w'):
+    c=C();torso(c);feet(c);head(c,0,dy,eyes,mouth);food(c,eaten,-up)
+    for f in(lambda z:z,m): arm(c,f({(x+2,y-up) for x,y in POSE['hold']}))
+    food(c,eaten,-up,True);return finish(end(c),0,())
+def idles(react,eating,food):
+    """Lo que hace solo: mirar a los lados, saludar, estirarse, un saltito y comer."""
+    e=lambda *a,**k:eating(food,*a,**k)
+    return [
+        [react(0,-1,0,'left','w'),react(0,0,0,'shut','w'),react(0,1,0,'right','w'),react(0,0,0,'shut','w')],
+        [react(0,0,0,'open','w',R='mid'),react(0,1,0,R='up'),react(0,1,0,R='wave'),react(0,1,0,R='up'),react(0,1,0,R='wave'),react(0,1,0,R='up'),react(0,0,0,'open','w',R='mid')],
+        [react(0,0,1,'half','w','mid','mid'),react(0,0,-1,'shut','yawn','up','up'),react(0,-2,-1,'shut','yawn','up','up'),react(0,2,-1,'shut','yawn','up','up'),react(0,0,1,'shut','w','mid','mid'),react(0,0,0,'happy','w')],
+        [react(0,0,2,'open','w'),react(4,0,-1,'open','open','mid','mid'),react(6,0,0,'open','open','up','up'),react(3,0,0,'open','open','mid','mid'),react(0,0,2,'shut','w','mid','mid'),react(0,0,0,'open','w')],
+        [e(0),e(0,1,1,mouth='gulp'),e(3,0,0,mouth='chew'),e(3,1,0,'shut','chew'),e(3,0,0,mouth='chew'),e(3,2,2,mouth='gulp'),e(7,0,0,mouth='chew'),e(7,1,0,'shut','chew'),e(7,0,0,mouth='chew'),react(0,0,0,'happy','open')]]
 AW=[awake('open'),awake('shut'),awake('open'),awake('left')]
 SL=[asleep(0,[zed(45,23,4)]),asleep(1,[zed(45,22,4),zed(49,13,6)])]
 DA=[dance(-2,0,'down','up','L',[(49,3)]),dance(0,1,'mid','mid',None,[(50,1)]),dance(2,0,'up','down','R',[(2,3)]),dance(0,1,'mid','mid',None,[(1,1)]),dance(0,-1,'up','up',None,[(1,4),(49,4)]),dance(0,1,'mid','mid',None,[(1,2),(49,2)])]
@@ -209,4 +231,4 @@ WA=[watch(),watch('hold',1,'gulp',1),watch('eat',1,'w',1),watch('hold',0,'chew',
 GA=[game(),game(l=1),game(),game(r=1),game(tongue=True),game(tongue=True,r=1),game(-1,0,tongue=True,tilt=-1),game(1,0,tongue=True,tilt=1),game(eyes='shut')]
 GM=[game(-1,0,music=True,notes=[(50,3)]),game(0,1,l=1,music=True,notes=[(50,1)]),game(1,0,music=True,notes=[(1,3)]),game(0,1,r=1,music=True,notes=[(1,1)])]
 if __name__=='__main__':
-    i=C();head(i);export('panda',[AW,SL,DA,WA,GA,GM]+reactions(react,lying),centered(i,40),40)
+    i=C();head(i);export('panda',[AW,SL,DA,WA,GA,GM]+reactions(react,lying)+idles(react,eating,bamboo),centered(i,40),40)

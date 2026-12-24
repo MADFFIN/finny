@@ -48,11 +48,11 @@ def head(c,dx=0,dy=0,eyes='open',mouth='w',flap=None):
     t.fill({p for p in h if ((p[0]-27.5)/18.6)**2+((p[1]-19)/13.4)**2>1 and p[1]>20},PS)
     for f in(lambda z:z,m):
         t.fill(f(ell(13,26,2.6,1.3,2.6)),CH)
-        if eyes in('open','left'): t.fill(f(ell(16.5,20.5,2.6,3.3,2.3)),EY)
+        if eyes in('open','left','right'): t.fill(f(ell(16.5,20.5,2.6,3.3,2.3)),EY)
         if eyes in('shut','sleep'): t.fill(f({(14,20),(15,21),(16,21),(17,21),(18,21),(19,20)}),EY)
         if eyes=='happy': t.fill(f({(14,21),(14,20),(15,19),(16,18),(17,18),(18,19),(19,20),(19,21)}),EY)
-    if eyes in('open','left'):
-        k=-1 if eyes=='left' else 0
+    if eyes in('open','left','right'):
+        k={'left':-1,'right':1}.get(eyes,0)
         for x in(16,38): t.fill({(x+k,18),(x+k+1,18),(x+k,19),(x+k+1,19)},WH)
         t.fill({(17+k,22),(39+k,22)},GL)
     smile={(22,24),(23,25),(24,25),(25,26),(26,26),(27,26),(28,26),(29,26),(30,26),(31,25),(32,25),(33,24)}
@@ -143,4 +143,4 @@ GA=[game(),game(l=1),game(),game(r=1),game(tongue=True,w=-2),game(tongue=True,r=
 GM=[game(-1,0,music=True,d=-2),game(0,1,l=1,music=True,notes=[(49,1)],d=3,w=-2),game(1,0,music=True,d=-2,w=-4),game(0,1,r=1,music=True,notes=[(1,1)],d=3,w=-2)]
 if __name__=='__main__':
     i=C();head(i);ys=[y for _,y in i.g];ay=(56-(max(ys)-min(ys)+1))//2-min(ys)
-    i.g={(x,y+ay):k for (x,y),k in i.g.items() if 0<=x<56};export('axolotl',[AW,SL,DA,WA,GA,GM]+o.reactions(o.react,lying,6),i,56)
+    i.g={(x,y+ay):k for (x,y),k in i.g.items() if 0<=x<56};export('axolotl',[AW,SL,DA,WA,GA,GM]+o.reactions(o.react,lying,6)+o.idles(o.react,o.eating,base.shrimp),i,56)

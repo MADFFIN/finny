@@ -20,7 +20,7 @@ pub struct Character {
     gaming: Animation,
     gaming_music: Animation,
     /// En el orden de `Reaction`.
-    reactions: [Animation; 5],
+    reactions: [Animation; 10],
 }
 
 pub struct Animation {
@@ -43,6 +43,11 @@ struct CharacterFile {
     dragged: AnimationFile,
     landing: AnimationFile,
     waking: AnimationFile,
+    looking: AnimationFile,
+    waving: AnimationFile,
+    stretching: AnimationFile,
+    hopping: AnimationFile,
+    eating: AnimationFile,
 }
 
 #[derive(Deserialize)]
@@ -122,6 +127,11 @@ impl Character {
                 Animation::load(files, file.dragged, 1)?,
                 Animation::load(files, file.landing, 1)?,
                 Animation::load(files, file.waking, 1)?,
+                Animation::load(files, file.looking, 1)?,
+                Animation::load(files, file.waving, 1)?,
+                Animation::load(files, file.stretching, 1)?,
+                Animation::load(files, file.hopping, 1)?,
+                Animation::load(files, file.eating, 1)?,
             ],
         };
         let size = |animation: &Animation| {

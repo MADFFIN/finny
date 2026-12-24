@@ -103,10 +103,37 @@ def pad(c,dx=0,dy=0,l=0,r=0):
     for x,y in((24,42+l),(23,43+l),(24,43+l),(25,43+l),(24,44+l)): g(x,y,W)         # cruceta
     for x,y,k in((31,42+r,RD),(32,43+r,YE),(30,43+r,CY),(31,44+r,(120,220,130,255))): g(x,y,k)
     for x in(27,28): g(x,43,W)
+# comidas: `eaten` son las filas ya comidas, por arriba; `front`, lo que va por delante de las manos
+def fish(c,eaten,dy,front=False):
+    if front: return
+    top=32+eaten+dy;body=c.el(27.5,40+dy,4,8.4,0,2.1)
+    f=c.part({p for p in body|poly([(27.5,45+dy),(33,53+dy),(27.5,51+dy),(22,53+dy)]) if p[1]>=top},(112,170,214,255));low(c,f,1,(70,118,170,255))
+    c.fill({p for p in f if p[0]<27 and p in body},(196,224,240,255))
+    if eaten<3: c.g[(29,35+dy)]=(20,24,40,255)
+    c.fill({(x,y) for x,y in f if y-dy in(39,42) and x>26},(70,118,170,255))
+def melon(c,eaten,dy,front=False):
+    if not front: return
+    s=c.part({p for p in poly([(27.5,30+dy),(38,48+dy),(17,48+dy)]) if p[1]>=32+eaten+dy},(236,76,84,255))
+    c.fill({p for p in s if p[1]>=44+dy},(246,240,220,255));c.fill({p for p in s if p[1]>=45+dy},(76,160,72,255));c.fill({p for p in s if p[1]>=47+dy},(48,116,52,255))
+    c.fill({(27,37+dy),(30,40+dy),(25,41+dy),(28,42+dy),(32,42+dy),(22,42+dy)}&s,(50,20,30,255))
+def drumstick(c,eaten,dy,front=False):
+    if not front: return
+    b=c.part({(x,y+dy) for x in range(26,30) for y in range(40,51)}|{(x,y+dy) for x in(23,24,25,26,29,30,31,32) for y in(49,50,51)}|{(x,52+dy) for x in(24,25,30,31)},(255,250,238,255));low(c,b,1,(206,190,170,255))
+    t=c.part({p for p in c.el(27.5,37+dy,6.6,5.6,0,2.2)|poly([(22,38+dy),(33,38+dy),(29.6,45.6+dy),(25.4,45.6+dy)]) if p[1]>=32+eaten+dy},(164,84,42,255));low(c,t,2,(120,54,28,255))
+    c.fill({(24,35+dy),(24,36+dy),(25,34+dy),(25,35+dy),(24,37+dy)}&t,(232,160,96,255))
+def cookie(c,eaten,dy,front=False):
+    if front: return
+    t=c.part({p for p in c.el(27.5,39.5+dy,7.4,7.4) if p[1]>=32+eaten+dy},(226,172,102,255));low(c,t,1,(182,124,64,255))
+    c.fill({(x+a,y+b+dy) for x,y in((24,36),(29,35),(26,40),(30,41),(23,42)) for a in(0,1) for b in(0,1)}&t,(92,54,38,255))
+def shrimp(c,eaten,dy,front=False):
+    if front: return
+    b=c.el(28,40.5+dy,6.6,8.8,0,2.1)-c.el(32,41+dy,4.2,4.8);t=c.part({p for p in b|poly([(28,46+dy),(35,45+dy),(36,51+dy),(30,50+dy)]) if p[1]>=32+eaten+dy},(255,136,72,255))
+    low(c,t,1,(216,84,44,255));c.fill({p for p in t if (p[1]-dy)%4==1 and p[0]<30},(255,206,160,255))
+    if eaten<3: c.g[(29,34+dy)]=(40,16,30,255)
 def export(folder,animations,icon,size):
     """Guarda las animaciones, en este orden, y el icono de la bandeja."""
     d=f'{CHARACTERS}/{folder}';os.makedirs(d,exist_ok=True)
-    for name,frames in zip(('awake','asleep','dancing','watching','gaming','gaming_music','happy','dizzy','dragged','landing','waking'),animations,strict=True):
+    for name,frames in zip(('awake','asleep','dancing','watching','gaming','gaming_music','happy','dizzy','dragged','landing','waking','looking','waving','stretching','hopping','eating'),animations,strict=True):
         assert all(0<=x<W_ and -TOP<=y<H_ for f in frames for x,y in f.g),(folder,name,'se sale del fotograma')
         save(f'{d}/{name}.png',frames,top=TOP)
     assert all(0<=x<size and 0<=y<size for x,y in icon.g),(folder,'el icono se sale')

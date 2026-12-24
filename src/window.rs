@@ -13,6 +13,7 @@ use std::{
     cell::{Cell, OnceCell, RefCell},
     error::Error,
     fs,
+    hash::{BuildHasher, Hasher, RandomState},
     path::{Path, PathBuf},
     time::Duration,
 };
@@ -39,6 +40,8 @@ const TIMER_IDLE: usize = 2;
 const TIMER_GAME: usize = 3;
 /// Quita la nube del saludo.
 const TIMER_BUBBLE: usize = 4;
+/// Toca hacer algo por su cuenta.
+const TIMER_ACTION: usize = 5;
 
 /// Llega del hilo multimedia cuando cambia lo que suena (`wparam` es un `Sound`).
 const WM_SOUND: u32 = WM_APP + 2;
@@ -59,6 +62,8 @@ struct App {
     /// Lo que hace un momento en vez de la animación de su estado.
     reaction: Cell<Option<Reaction>>,
     clicks: Cell<Clicks>,
+    /// Lo último que hizo por su cuenta.
+    last_action: Cell<Option<Reaction>>,
     /// Fotogramas vistos de la animación actual; sigue contando al repetirse.
     frame: Cell<usize>,
     sound: Cell<Sound>,
@@ -103,6 +108,7 @@ pub fn run(config: Config, root: &Path) -> std::result::Result<(), Box<dyn Error
             state: Cell::new(State::Awake),
             reaction: Cell::new(None),
             clicks: Cell::default(),
+            last_action: Cell::new(None),
             frame: Cell::new(0),
             sound: Cell::new(Sound::Silence),
             games: config.games,
@@ -151,6 +157,7 @@ pub fn run(config: Config, root: &Path) -> std::result::Result<(), Box<dyn Error
             app.hwnd.set(hwnd);
             app.gaming.set(game_in_front(app));
             show_frame(hwnd, app, 0);
+            schedule_action(hwnd, app, state::next_wait(random()));
             update_state(hwnd, app);
             tray::set_icon(hwnd, app.character.borrow().icon, NIM_ADD);
         });
@@ -441,6 +448,33 @@ unsafe fn react(hwnd: HWND, app: &App, reaction: Reaction) {
     unsafe { show_frame(hwnd, app, 0) };
 }
 
+/// Solo hace cosas por su cuenta si está despierto: en otro estado no gasta ni el temporizador.
+unsafe fn schedule_action(hwnd: HWND, app: &App, wait_ms: u32) {
+    unsafe {
+        if app.state.get() == State::Awake {
+            SetTimer(Some(hwnd), TIMER_ACTION, wait_ms, None);
+        } else {
+            let _ = KillTimer(Some(hwnd), TIMER_ACTION);
+        }
+    }
+}
+
+unsafe fn act(hwnd: HWND, app: &App) {
+    let (action, wait) = state::next_action(app.last_action.get(), random());
+    unsafe {
+        schedule_action(hwnd, app, wait);
+        if app.state.get() == State::Awake && app.reaction.get().is_none() {
+            app.last_action.set(Some(action));
+            react(hwnd, app, action);
+        }
+    }
+}
+
+/// Las claves de `RandomState` son distintas cada vez: basta para elegir sin añadir otra librería.
+fn random() -> u64 {
+    RandomState::new().build_hasher().finish()
+}
+
 /// Un clic sin arrastrarlo.
 unsafe fn clicked(hwnd: HWND, app: &App) {
     let mut clicks = app.clicks.get();
@@ -448,9 +482,9 @@ unsafe fn clicked(hwnd: HWND, app: &App) {
     app.clicks.set(clicks);
     // Un clic no corta lo que ya está haciendo, salvo para marearse.
     let busy = match app.reaction.get() {
-        None | Some(Reaction::Landing) => false,
         Some(Reaction::Happy) => reaction == Reaction::Happy,
-        Some(_) => true,
+        Some(Reaction::Dizzy | Reaction::Dragged | Reaction::Waking) => true,
+        _ => false,
     };
     if !busy {
         unsafe { react(hwnd, app, reaction) };
@@ -518,9 +552,10 @@ unsafe fn update_state(hwnd: HWND, app: &App) {
         let state = state::decide(app.gaming.get(), app.sound.get(), idle, app.sleep_after);
         let before = app.state.replace(state);
         if state != before {
+            schedule_action(hwnd, app, state::next_wait(random()));
             if before == State::Asleep && state == State::Awake {
                 react(hwnd, app, Reaction::Waking);
-            } else if matches!(app.reaction.get(), None | Some(Reaction::Waking)) {
+            } else if !app.reaction.get().is_some_and(Reaction::is_answer) {
                 app.reaction.set(None);
                 show_frame(hwnd, app, 0);
             } // si no, el estado nuevo se verá al acabar la reacción
@@ -598,6 +633,7 @@ extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM)
                     update_state(hwnd, app);
                 }
                 TIMER_BUBBLE => hide_bubble(hwnd, app),
+                TIMER_ACTION => act(hwnd, app),
                 _ => {}
             }),
             WM_SOUND => with_app(|app| {

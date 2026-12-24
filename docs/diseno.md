@@ -41,6 +41,7 @@ Una mascota de escritorio en pixel art que reacciona a lo que pasa en el PC. El 
 - **Música:** eventos de `GlobalSystemMediaTransportControlsSessionManager`.
 - **Inactividad:** `GetLastInputInfo` con un temporizador calculado para el momento de dormirse. Dormido, se consulta una vez por segundo.
 - **Reacciones:** se ven un momento por encima del estado. Un clic lo pone contento, cinco seguidos lo marean, al arrastrarlo patalea y aterriza al soltarlo, y al volver después de dormirse se despereza. No gastan nada cuando no hay ninguna.
+- **Acciones:** despierto y tranquilo, cada 20-60 segundos hace algo al azar sin repetir lo anterior: mira a los lados, saluda, se estira, salta o come lo suyo. Un clic, un arrastre o un cambio de estado lo interrumpen.
 - **Fotogramas:** 56×68, con 8 filas libres por arriba para saltar. En memoria van sin ampliar; se amplían al dibujarlos.
 - **Personajes:** una carpeta por personaje en `characters/`, con sus PNG, su `icon.png` y un `character.toml` con el nombre que sale en el selector. `build.rs` los mete en el `.exe`: quien recibe Finny no tiene los PNG sueltos ni puede cambiarlos. Para añadir uno basta con copiar su carpeta y compilar, sin tocar código. Si el elegido falla al arrancar, sale el panda.
 - **Dibujos:** los genera `py tools/draw/generate.py`, sin dependencias. Retoca los scripts y no los PNG, porque al generar se sobrescriben.
