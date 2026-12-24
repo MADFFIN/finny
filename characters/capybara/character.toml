@@ -1,0 +1,32 @@
+# Cada animación es un PNG con sus fotogramas en fila, de izquierda a derecha.
+# `durations_ms` lleva un número por fotograma: cuántos milisegundos se ve.
+# Todos los fotogramas del personaje deben medir lo mismo.
+# `icon.png` es el icono de la bandeja.
+# `name` es el nombre que sale en el menú de la bandeja.
+
+name = "Capibara"
+
+[awake]
+image = "awake.png"
+durations_ms = [3500, 130, 2600, 900]
+
+[asleep]
+image = "asleep.png"
+durations_ms = [1400, 1400]
+
+[dancing]
+image = "dancing.png"
+durations_ms = [230, 130, 230, 130, 260, 130]
+
+[watching]
+image = "watching.png"
+durations_ms = [4300, 180, 320, 190, 190, 190, 190]
+
+[gaming]
+image = "gaming.png"
+durations_ms = [900, 140, 300, 140, 600, 140, 420, 420, 130]
+
+# Jugando con música.
+[gaming_music]
+image = "gaming_music.png"
+durations_ms = [260, 200, 260, 200]

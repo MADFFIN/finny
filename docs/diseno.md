@@ -20,7 +20,7 @@ Una mascota de escritorio en pixel art que reacciona a lo que pasa en el PC. El 
 | Estados | Por orden: jugando (con cascos si suena música), bailando con música, viendo un vídeo si se reproduce otra cosa, dormido tras 5 minutos inactivo y, si no, despierto |
 | Tiempo para dormirse | 5 minutos, configurable |
 | Navegador | Prudente: solo baila con señales claras de música. Listas ampliables en la configuración |
-| Personajes | Panda (el inicial) y ajolote. Se cambian al momento desde el menú de la bandeja y se recuerda en `character.txt` |
+| Personajes | Panda (el inicial), ajolote, capibara, zorro y gato en seis pelajes: calicó, esmoquin, gris, naranja, negro y siamés. Se cambian al momento desde el menú de la bandeja y se recuerda en `character.txt` |
 | Salir | Icono en la bandeja del sistema |
 | Arranque con Windows | Opcional, desde el menú de la bandeja. Usa la clave `Run` del usuario, sin permisos de administrador |
 | Abrirlo dos veces | La segunda copia se cierra sola |

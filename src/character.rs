@@ -151,7 +151,8 @@ mod tests {
     #[test]
     fn lists_characters_by_name() {
         let names: Vec<_> = list(&characters()).into_iter().map(|c| c.name).collect();
-        assert_eq!(names, ["Ajolote", "Panda"]);
+        assert!(names.is_sorted());
+        assert_eq!((names.len(), names[0].as_str()), (10, "Ajolote"));
     }
 
     #[test]
