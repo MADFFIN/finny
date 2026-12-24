@@ -13,7 +13,7 @@ pub struct Config {
 impl Default for Config {
     fn default() -> Self {
         Self {
-            scale: 4,
+            scale: 2,
             sleep_after_minutes: 5.0,
             music: Rules::default(),
         }
@@ -70,7 +70,7 @@ mod tests {
     #[test]
     fn missing_values_use_the_defaults() {
         let config: Config = toml::from_str("sleep_after_minutes = 0.5").unwrap();
-        assert_eq!(config.scale, 4);
+        assert_eq!(config.scale, 2);
         assert_eq!(config.sleep_after(), Duration::from_secs(30));
     }
 

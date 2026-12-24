@@ -75,11 +75,11 @@ mod tests {
     #[test]
     fn loads_the_panda() {
         let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("characters/panda");
-        let panda = Character::load(&dir, 4).unwrap();
+        let panda = Character::load(&dir, 2).unwrap();
         for state in [State::Awake, State::Asleep, State::Dancing] {
             for frame in &panda.animation(state).frames {
-                assert_eq!((frame.width, frame.height), (128, 128));
-                assert_eq!(frame.pixels.len(), 128 * 128);
+                assert_eq!((frame.width, frame.height), (112, 120));
+                assert_eq!(frame.pixels.len(), 112 * 120);
                 assert_eq!(frame.pixels[0], 0, "la esquina debe ser transparente");
             }
         }

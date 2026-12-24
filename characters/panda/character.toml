@@ -13,4 +13,4 @@ durations_ms = [1400, 1400]
 
 [dancing]
 image = "dancing.png"
-durations_ms = [220, 180, 220, 180]
+durations_ms = [230, 130, 230, 130, 260, 130]

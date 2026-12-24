@@ -16,7 +16,7 @@ Una mascota de escritorio en pixel art que reacciona a lo que pasa en el PC. El 
 |---|---|
 | Posición inicial | Inferior derecha del monitor principal |
 | Arrastrar | Sí, y recuerda la posición. Si ese monitor ya no está, vuelve a la inicial |
-| Tamaño | Sprites de 32×32 a escala ×4, siempre entera. Configurable |
+| Tamaño | Sprites de 56×60 a escala ×2, siempre entera. Configurable |
 | Estados | Bailando si suena música; si no, dormido tras 5 minutos inactivo; si no, despierto |
 | Tiempo para dormirse | 5 minutos, configurable |
 | Navegador | Prudente: solo baila con señales claras de música. Listas ampliables en la configuración |

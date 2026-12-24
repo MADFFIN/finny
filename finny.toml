@@ -1,7 +1,7 @@
 # Ajustes de Finny. Los cambios se aplican al volver a abrirlo.
 
 # Tamaño: cuántos píxeles de pantalla ocupa cada píxel del dibujo (1 a 16).
-scale = 4
+scale = 2
 
 # Minutos sin tocar el teclado ni el ratón hasta que se duerme. Admite decimales.
 sleep_after_minutes = 5
