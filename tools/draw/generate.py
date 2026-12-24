@@ -1,4 +1,4 @@
-"""Dibuja los PNG de todos los personajes en `characters`: python tools/draw/generate.py
+"""Dibuja los PNG de todos los personajes en `characters`: py tools/draw/generate.py
 
 Solo necesita Python. Un personaje nuevo necesita además su `character.toml`; copia el de otro.
 """
