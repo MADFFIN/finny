@@ -110,6 +110,14 @@ unsafe fn run<T>(owner: HWND, state: &T, proc: DLGPROC) -> isize {
 unsafe fn set_up(hwnd: HWND, title: PCWSTR, width: i32, height: i32) -> Result<HFONT> {
     unsafe {
         SetWindowTextW(hwnd, title)?;
+        // El 1 es el icono que `build.rs` mete en el .exe. Es compartido: no hay que liberarlo.
+        let instance = GetModuleHandleW(None)?.into();
+        let size = scaled(hwnd, 16);
+        let id = PCWSTR(std::ptr::without_provenance(1));
+        if let Ok(icon) = LoadImageW(Some(instance), id, IMAGE_ICON, size, size, LR_SHARED) {
+            let small = Some(WPARAM(ICON_SMALL as usize));
+            SendMessageW(hwnd, WM_SETICON, small, Some(LPARAM(icon.0 as isize)));
+        }
         let dark = BOOL::from(true);
         let _ = DwmSetWindowAttribute(
             hwnd,
