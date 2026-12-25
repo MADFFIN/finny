@@ -4,10 +4,12 @@ use crate::{
     config::Config,
     dialogs, game, media,
     music::Rules,
+    phrases::{self, Moment},
     position, show_error,
     sprite::Sprite,
     state::{self, Clicks, Reaction, Sound, State},
     tray,
+    update::Updater,
 };
 use std::{
     cell::{Cell, OnceCell, RefCell},
@@ -15,14 +17,14 @@ use std::{
     fs,
     hash::{BuildHasher, Hasher, RandomState},
     path::{Path, PathBuf},
-    time::Duration,
+    time::{Duration, Instant},
 };
 use windows::{
     Win32::{
         Foundation::*,
         Graphics::Gdi::*,
         System::LibraryLoader::GetModuleHandleW,
-        System::SystemInformation::GetTickCount,
+        System::SystemInformation::{GetLocalTime, GetTickCount},
         UI::Accessibility::*,
         UI::HiDpi::*,
         UI::Input::KeyboardAndMouse::*,
@@ -45,6 +47,8 @@ const TIMER_ACTION: usize = 5;
 
 /// Llega del hilo multimedia cuando cambia lo que suena (`wparam` es un `Sound`).
 const WM_SOUND: u32 = WM_APP + 2;
+/// Hay una versión nueva descargada y comprobada.
+const WM_UPDATE: u32 = WM_APP + 3;
 
 struct App {
     character: RefCell<Character>,
@@ -52,6 +56,16 @@ struct App {
     character_file: PathBuf,
     /// Cómo llamar al usuario. Si no existe, aún no se le ha preguntado.
     name_file: PathBuf,
+    /// Si existe, el usuario ha apagado las frases.
+    phrases_off: PathBuf,
+    updates_off: PathBuf,
+    updater: Option<Updater>,
+    /// Una actualización espera a que no moleste.
+    update_ready: Cell<bool>,
+    last_phrase: Cell<Option<Instant>>,
+    last_late: Cell<Option<Instant>>,
+    /// Desde cuándo se usa el PC sin descansar.
+    in_use_since: Cell<Instant>,
     /// Nube del saludo, mientras se ve.
     bubble: Cell<Option<HWND>>,
     /// Hay una ventana abierta preguntando algo.
@@ -101,6 +115,13 @@ pub fn run(config: Config, root: &Path) -> std::result::Result<(), Box<dyn Error
             character: RefCell::new(character),
             character_file,
             name_file: root.join("name.txt"),
+            updater: Updater::new(root, &root.join("updates_off.txt")),
+            phrases_off: root.join("phrases_off.txt"),
+            updates_off: root.join("updates_off.txt"),
+            update_ready: Cell::new(false),
+            last_phrase: Cell::new(None),
+            last_late: Cell::new(None),
+            in_use_since: Cell::new(Instant::now()),
             bubble: Cell::new(None),
             asking: Cell::new(false),
             scale: config.scale,
@@ -173,7 +194,21 @@ pub fn run(config: Config, root: &Path) -> std::result::Result<(), Box<dyn Error
             0,
             WINEVENT_OUTOFCONTEXT,
         );
-        with_app(|app| welcome(hwnd, app));
+        with_app(|app| {
+            let updated = app.updater.as_ref().is_some_and(|updater| {
+                let hwnd = hwnd.0 as usize;
+                updater.watch(move || {
+                    let hwnd = HWND(hwnd as *mut _);
+                    let _ = PostMessageW(Some(hwnd), WM_UPDATE, WPARAM(0), LPARAM(0));
+                });
+                updater.just_updated()
+            });
+            if updated {
+                say(hwnd, app, "¡Me he actualizado!");
+            } else {
+                welcome(hwnd, app);
+            }
+        });
 
         let mut msg = MSG::default();
         while GetMessageW(&mut msg, None, 0, 0).0 > 0 {
@@ -224,12 +259,8 @@ unsafe fn welcome(hwnd: HWND, app: &App) {
 }
 
 unsafe fn greet(hwnd: HWND, app: &App) {
-    let name = load_name(app);
-    let text = if name.is_empty() {
-        "¡Hola!".into()
-    } else {
-        format!("¡Hola, {name}!")
-    };
+    let hour = unsafe { GetLocalTime() }.wHour;
+    let text = phrases::greeting(hour, &load_name(app), random());
     unsafe { say(hwnd, app, &text) };
 }
 
@@ -245,12 +276,66 @@ fn save_name(app: &App, name: &str) {
     }
 }
 
-/// Enseña un texto en una nube durante unos segundos, salvo si hay un juego delante.
+/// Dice algo propio del momento, si toca. Devuelve si lo ha dicho.
+unsafe fn chat(hwnd: HWND, app: &App, moment: Moment) -> bool {
+    let random = random();
+    let since = app.last_phrase.get().map(|last| last.elapsed());
+    if app.gaming.get() || app.phrases_off.exists() || !moment.speaks(since, random) {
+        return false;
+    }
+    if !moment.is_answer() {
+        app.last_phrase.set(Some(Instant::now()));
+    }
+    let text = moment.phrase(app.character.borrow().id, random);
+    unsafe { say(hwnd, app, text) };
+    true
+}
+
+/// Avisos de descanso. Se miran al hacer algo por su cuenta: no necesitan otro temporizador.
+unsafe fn advise(hwnd: HWND, app: &App) {
+    unsafe {
+        let long = |since: Instant| since.elapsed() >= phrases::LONG_USE;
+        if phrases::is_late(GetLocalTime().wHour) && app.last_late.get().is_none_or(long) {
+            if chat(hwnd, app, Moment::Late) {
+                app.last_late.set(Some(Instant::now()));
+            }
+        } else if long(app.in_use_since.get()) && chat(hwnd, app, Moment::Rest) {
+            app.in_use_since.set(Instant::now());
+        }
+    }
+}
+
+/// Se actualiza si hay algo descargado y no interrumpe nada.
+fn try_update(app: &App) {
+    let busy = app.asking.get() || app.grab.get().is_some();
+    if busy || !state::can_restart(app.state.get()) || !app.update_ready.take() {
+        return;
+    }
+    if let Some(Err(error)) = app.updater.as_ref().map(Updater::install) {
+        eprintln!("no se pudo actualizar: {error}");
+    }
+}
+
+/// Las opciones apagadas son un archivo vacío junto a los demás ajustes.
+fn toggle(off_file: &Path) {
+    let result = if off_file.exists() {
+        fs::remove_file(off_file)
+    } else {
+        fs::write(off_file, "")
+    };
+    if let Err(error) = result {
+        show_error(&format!("No puedo guardar el cambio: {error}"));
+    }
+}
+
+/// Enseña un texto en una nube durante unos segundos, salvo con las frases apagadas o un
+/// juego delante.
 unsafe fn say(hwnd: HWND, app: &App, text: &str) {
     unsafe {
         hide_bubble(hwnd, app);
         let mut finny = RECT::default();
-        if app.gaming.get() || GetWindowRect(hwnd, &mut finny).is_err() {
+        let quiet = app.gaming.get() || app.phrases_off.exists();
+        if quiet || GetWindowRect(hwnd, &mut finny).is_err() {
             return;
         }
         // Pegada a la cabeza, no al hueco que deja el recuadro para saltar.
@@ -315,7 +400,12 @@ unsafe fn open_menu(hwnd: HWND, app: &App) {
             return;
         }
         let autostart = autostart::is_enabled();
-        match tray::show_menu(hwnd, autostart) {
+        let options = tray::Options {
+            autostart,
+            phrases: !app.phrases_off.exists(),
+            updates: app.updater.as_ref().map(|_| !app.updates_off.exists()),
+        };
+        match tray::show_menu(hwnd, options) {
             Ok(Some(tray::Choice::Character)) => {
                 choose_character(hwnd, app, "¿Qué mascota quieres?")
             }
@@ -331,6 +421,8 @@ unsafe fn open_menu(hwnd: HWND, app: &App) {
                     show_error(&format!("No puedo cambiar el arranque: {error}"));
                 }
             }
+            Ok(Some(tray::Choice::Phrases)) => toggle(&app.phrases_off),
+            Ok(Some(tray::Choice::Updates)) => toggle(&app.updates_off),
             Ok(Some(tray::Choice::Exit)) => {
                 let _ = DestroyWindow(hwnd);
             }
@@ -463,12 +555,18 @@ unsafe fn schedule_action(hwnd: HWND, app: &App, wait_ms: u32) {
 }
 
 unsafe fn act(hwnd: HWND, app: &App) {
+    try_update(app);
     let (action, wait) = state::next_action(app.last_action.get(), random());
     unsafe {
         schedule_action(hwnd, app, wait);
         if app.state.get() == State::Awake && app.reaction.get().is_none() {
             app.last_action.set(Some(action));
             react(hwnd, app, action);
+            if action == Reaction::Eating {
+                chat(hwnd, app, Moment::Eating);
+            } else {
+                advise(hwnd, app);
+            }
         }
     }
 }
@@ -490,7 +588,15 @@ unsafe fn clicked(hwnd: HWND, app: &App) {
         _ => false,
     };
     if !busy {
-        unsafe { react(hwnd, app, reaction) };
+        let moment = if reaction == Reaction::Dizzy {
+            Moment::Dizzy
+        } else {
+            Moment::Click
+        };
+        unsafe {
+            react(hwnd, app, reaction);
+            chat(hwnd, app, moment);
+        }
     }
 }
 
@@ -562,6 +668,16 @@ unsafe fn update_state(hwnd: HWND, app: &App) {
                 app.reaction.set(None);
                 show_frame(hwnd, app, 0);
             } // si no, el estado nuevo se verá al acabar la reacción
+            if before == State::Asleep {
+                app.in_use_since.set(Instant::now());
+            }
+            match state {
+                State::Dancing => chat(hwnd, app, Moment::Music),
+                State::Watching => chat(hwnd, app, Moment::Video),
+                State::Awake if before == State::Asleep => chat(hwnd, app, Moment::Waking),
+                _ => false,
+            };
+            try_update(app);
         }
         match state::next_check(state, idle, app.sleep_after) {
             Some(wait) => {
@@ -647,6 +763,14 @@ extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM)
                 });
                 update_state(hwnd, app);
             }),
+            WM_UPDATE => with_app(|app| {
+                app.update_ready.set(true);
+                try_update(app);
+            }),
+            // Con el PC suspendido no se está usando.
+            WM_POWERBROADCAST if wparam.0 as u32 == PBT_APMRESUMEAUTOMATIC => {
+                with_app(|app| app.in_use_since.set(Instant::now()));
+            }
             WM_LBUTTONDOWN => with_app(|app| {
                 update_state(hwnd, app); // si dormía, que despierte ya
                 app.dragging.set(false);

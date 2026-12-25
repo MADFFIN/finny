@@ -9,10 +9,12 @@ mod dialogs;
 mod game;
 mod media;
 mod music;
+mod phrases;
 mod position;
 mod sprite;
 mod state;
 mod tray;
+mod update;
 mod window;
 
 use std::{env, error::Error};

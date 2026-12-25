@@ -40,14 +40,37 @@ VIAddVersionKey "FileVersion" "${VERSION}"
   FindWindow $0 "Finny" "Finny"
   ${If} $0 <> 0
     SendMessage $0 ${WM_CLOSE} 0 0 /TIMEOUT=3000
-    Sleep 700
   ${EndIf}
+  ; Mientras siga abierto no se puede escribir en el .exe: hasta 10 segundos.
+  ${For} $1 1 40
+    ${IfNot} ${FileExists} "$INSTDIR\finny.exe"
+      ${ExitFor}
+    ${EndIf}
+    ClearErrors
+    FileOpen $0 "$INSTDIR\finny.exe" a
+    ${IfNot} ${Errors}
+      FileClose $0
+      ${ExitFor}
+    ${EndIf}
+    Sleep 250
+  ${Next}
 !macroend
 
 Section
   !insertmacro CLOSE_FINNY
   SetOutPath "$INSTDIR"
-  File "target\release\finny.exe"
+  ${If} ${Silent}
+    ; No hay a quien preguntar: si no puede, deja la versión que había.
+    ClearErrors
+    SetOverwrite try
+    File "target\release\finny.exe"
+    ${If} ${Errors}
+      Goto reopen
+    ${EndIf}
+    SetOverwrite on
+  ${Else}
+    File "target\release\finny.exe"
+  ${EndIf}
   ; Al actualizar se conservan los ajustes.
   SetOverwrite off
   File "finny.toml"
@@ -66,6 +89,15 @@ Section
   WriteRegDWORD HKCU "${UNINSTALL}" "NoRepair" 1
   ${GetSize} "$INSTDIR" "/S=0K" $0 $1 $2
   WriteRegDWORD HKCU "${UNINSTALL}" "EstimatedSize" $0
+
+  reopen:
+  ; Se ha actualizado solo: vuelve a abrirse.
+  ${GetParameters} $0
+  ClearErrors
+  ${GetOptions} $0 "/UPDATE" $1
+  ${IfNot} ${Errors}
+    Exec '"$INSTDIR\finny.exe"'
+  ${EndIf}
 SectionEnd
 
 Section Uninstall
@@ -76,6 +108,9 @@ Section Uninstall
   Delete "$INSTDIR\name.txt"
   Delete "$INSTDIR\character.txt"
   Delete "$INSTDIR\position.txt"
+  Delete "$INSTDIR\phrases_off.txt"
+  Delete "$INSTDIR\updates_off.txt"
+  Delete "$INSTDIR\update.txt"
   Delete "$INSTDIR\uninstall.exe"
   RMDir "$INSTDIR"
   Delete "$SMPROGRAMS\Finny.lnk"

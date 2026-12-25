@@ -115,6 +115,14 @@ pub fn decide(game: bool, sound: Sound, idle: Duration, sleep_after: Duration) -
     }
 }
 
+/// Si puede cerrarse unos segundos para actualizarse sin molestar.
+pub fn can_restart(state: State) -> bool {
+    !matches!(
+        state,
+        State::Gaming | State::GamingWithMusic | State::Watching
+    )
+}
+
 /// Cuánto esperar para volver a mirar la inactividad; solo hace falta si puede dormirse o despertar.
 pub fn next_check(state: State, idle: Duration, sleep_after: Duration) -> Option<Duration> {
     match state {
