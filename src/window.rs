@@ -576,6 +576,12 @@ unsafe fn show_frame(hwnd: HWND, app: &App, mut index: usize) {
         if let Err(error) = draw(hwnd, &Sprite::scaled(&frame.pixels, frame.width, app.scale)) {
             eprintln!("no se pudo dibujar: {error}");
         }
+        // Algunos juegos también se ponen siempre encima, y a veces bastante después de abrirse:
+        // vuelve a subir cada vez que se repite la animación.
+        if index == 0 && app.gaming.get() {
+            let flags = SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE;
+            let _ = SetWindowPos(hwnd, Some(HWND_TOPMOST), 0, 0, 0, 0, flags);
+        }
         if animation.frames.len() > 1 {
             SetTimer(Some(hwnd), TIMER_FRAME, duration_ms, None);
         } else {

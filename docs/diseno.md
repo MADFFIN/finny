@@ -93,7 +93,7 @@ Objetivo: menos de 20 MB de RAM y cerca del 0 % de CPU en reposo. Se mide en cad
 
 ## Límites conocidos
 
-- No se ve sobre juegos en pantalla completa exclusiva.
+- Con un juego delante vuelve a ponerse encima en cada vuelta de la animación. Aun así, no se ve sobre juegos en pantalla completa exclusiva.
 - Encima de un juego sin bordes puede añadir latencia o quitar FPS. Hay que medirlo.
 - Los botones de un mando no suelen contar como actividad: fuera de un juego reconocido, Finny puede dormirse.
 - Chromium marca todo como música y no envía la web de origen. Se perderán canciones sin álbum ni palabras clave, y algún vídeo puede colarse.
