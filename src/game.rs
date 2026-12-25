@@ -79,6 +79,10 @@ const GAME_FILES: &[&str] = &[
 /// Juegos que no llevan nada que los distinga.
 const GAMES: &[&str] = &["League of Legends", "GTA5", "GTA5_Enhanced"];
 
+/// Juegos en los que se ha comprobado que Finny no se ve con pantalla completa exclusiva. Windows
+/// no permite saberlo: en Fortnite dice lo mismo y sí se ve.
+const HIDES_FINNY: &[&str] = &["VALORANT-Win64-Shipping"];
+
 /// Nunca son juegos, aunque ocupen toda la pantalla, estén en esas carpetas o Windows lo crea.
 /// Los navegadores instalados se añaden solos.
 const NOT_GAMES: &[&str] = &[
@@ -202,6 +206,11 @@ impl Detector {
             || (!window.folder.is_empty() && has_game_files(&window.folder))
             || (!app.is_empty() && known(&app))
     }
+}
+
+pub fn hides_finny(window: &Window) -> bool {
+    let app = bare(&window.app);
+    HIDES_FINNY.iter().any(|name| bare(name) == app)
 }
 
 fn bare(name: &str) -> String {
@@ -414,6 +423,19 @@ mod tests {
         ] {
             assert!(is_game(app, false), "{app}");
         }
+    }
+
+    #[test]
+    fn only_checked_games_hide_finny() {
+        let hides = |app: &str| {
+            hides_finny(&Window {
+                app: app.into(),
+                ..Default::default()
+            })
+        };
+        assert!(hides("VALORANT-Win64-Shipping.exe"));
+        assert!(!hides("FortniteClient-Win64-Shipping.exe"));
+        assert!(!hides(""));
     }
 
     #[test]

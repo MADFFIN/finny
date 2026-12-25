@@ -28,7 +28,9 @@ use windows::{
         UI::Accessibility::*,
         UI::HiDpi::*,
         UI::Input::KeyboardAndMouse::*,
-        UI::Shell::{NIM_ADD, NIM_MODIFY},
+        UI::Shell::{
+            NIM_ADD, NIM_MODIFY, QUNS_RUNNING_D3D_FULL_SCREEN, SHQueryUserNotificationState,
+        },
         UI::WindowsAndMessaging::*,
     },
     core::{PCWSTR, Result, w},
@@ -118,6 +120,12 @@ struct App {
     /// Veces que se ha vuelto a mirar la ventana de delante.
     game_checks: Cell<usize>,
     gaming: Cell<bool>,
+    /// El juego de delante es de los que tapan a Finny en pantalla completa exclusiva.
+    may_hide: Cell<bool>,
+    /// Ventana del juego que lo está tapando, para avisar cuando se cierre.
+    hidden_by: Cell<Option<HWND>>,
+    /// Existe si ya dio ese aviso: solo lo da una vez.
+    tip_file: PathBuf,
     hwnd: Cell<HWND>,
     position_file: PathBuf,
     /// Dónde lo dejó el usuario; `None` si nunca lo ha movido.
@@ -178,6 +186,9 @@ pub fn run(config: Config, root: &Path) -> std::result::Result<(), Box<dyn Error
             games: game::Detector::new(config.games),
             game_checks: Cell::new(0),
             gaming: Cell::new(false),
+            may_hide: Cell::new(false),
+            hidden_by: Cell::new(None),
+            tip_file: root.join("fullscreen_tip.txt"),
             hwnd: Cell::default(),
             saved: Cell::new(saved),
             position_file,
@@ -756,6 +767,7 @@ unsafe fn show_frame(hwnd: HWND, app: &App, mut index: usize) {
         if index == 0 && app.gaming.get() {
             let flags = SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE;
             let _ = SetWindowPos(hwnd, Some(HWND_TOPMOST), 0, 0, 0, 0, flags);
+            note_hidden(app);
         }
         if animation.frames.len() > 1 {
             SetTimer(Some(hwnd), TIMER_FRAME, duration_ms, None);
@@ -864,7 +876,35 @@ fn watch_sound(hwnd: HWND, rules: Rules) {
 }
 
 fn game_in_front(app: &App) -> bool {
-    game::foreground().is_some_and(|window| app.games.is_game(&window))
+    game::foreground().is_some_and(|window| {
+        app.may_hide.set(game::hides_finny(&window));
+        app.games.is_game(&window)
+    })
+}
+
+/// Recuerda el juego que está tapando a Finny, si es de los que lo hacen.
+unsafe fn note_hidden(app: &App) {
+    if !app.may_hide.get() || app.hidden_by.get().is_some() || app.tip_file.exists() {
+        return;
+    }
+    unsafe {
+        if SHQueryUserNotificationState().is_ok_and(|s| s == QUNS_RUNNING_D3D_FULL_SCREEN) {
+            app.hidden_by.set(Some(GetForegroundWindow()));
+        }
+    }
+}
+
+/// Al cerrarse ese juego, dice cómo verlo la próxima vez.
+unsafe fn give_tip(hwnd: HWND, app: &App) {
+    let closed = |game| !unsafe { IsWindow(Some(game)) }.as_bool();
+    if app.gaming.get() || !app.hidden_by.get().is_some_and(closed) {
+        return;
+    }
+    app.hidden_by.set(None);
+    unsafe { say(hwnd, app, "¿No me viste? Usa pantalla completa en ventana") };
+    if let Err(error) = fs::write(&app.tip_file, "") {
+        eprintln!("no se pudo recordar el aviso: {error}");
+    }
 }
 
 extern "system" fn on_foreground(
@@ -1004,6 +1044,7 @@ extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM)
                     let checks = app.game_checks.get() + 1;
                     app.game_checks.set(checks);
                     app.gaming.set(game_in_front(app));
+                    give_tip(hwnd, app);
                     match GAME_CHECKS_MS.get(checks) {
                         Some(&wait) if !app.gaming.get() => {
                             SetTimer(Some(hwnd), TIMER_GAME, wait, None);
