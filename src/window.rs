@@ -56,8 +56,7 @@ struct App {
     character_file: PathBuf,
     /// Cómo llamar al usuario. Si no existe, aún no se le ha preguntado.
     name_file: PathBuf,
-    /// Si existe, el usuario ha apagado las frases.
-    phrases_off: PathBuf,
+    /// Si existe, el usuario ha apagado las actualizaciones.
     updates_off: PathBuf,
     updater: Option<Updater>,
     /// Una actualización espera a que no moleste.
@@ -116,7 +115,6 @@ pub fn run(config: Config, root: &Path) -> std::result::Result<(), Box<dyn Error
             character_file,
             name_file: root.join("name.txt"),
             updater: Updater::new(root, &root.join("updates_off.txt")),
-            phrases_off: root.join("phrases_off.txt"),
             updates_off: root.join("updates_off.txt"),
             update_ready: Cell::new(false),
             last_phrase: Cell::new(None),
@@ -280,7 +278,7 @@ fn save_name(app: &App, name: &str) {
 unsafe fn chat(hwnd: HWND, app: &App, moment: Moment) -> bool {
     let random = random();
     let since = app.last_phrase.get().map(|last| last.elapsed());
-    if app.gaming.get() || app.phrases_off.exists() || !moment.speaks(since, random) {
+    if app.gaming.get() || !moment.speaks(since, random) {
         return false;
     }
     if !moment.is_answer() {
@@ -328,14 +326,12 @@ fn toggle(off_file: &Path) {
     }
 }
 
-/// Enseña un texto en una nube durante unos segundos, salvo con las frases apagadas o un
-/// juego delante.
+/// Enseña un texto en una nube durante unos segundos, salvo si hay un juego delante.
 unsafe fn say(hwnd: HWND, app: &App, text: &str) {
     unsafe {
         hide_bubble(hwnd, app);
         let mut finny = RECT::default();
-        let quiet = app.gaming.get() || app.phrases_off.exists();
-        if quiet || GetWindowRect(hwnd, &mut finny).is_err() {
+        if app.gaming.get() || GetWindowRect(hwnd, &mut finny).is_err() {
             return;
         }
         // Pegada a la cabeza, no al hueco que deja el recuadro para saltar.
@@ -402,7 +398,6 @@ unsafe fn open_menu(hwnd: HWND, app: &App) {
         let autostart = autostart::is_enabled();
         let options = tray::Options {
             autostart,
-            phrases: !app.phrases_off.exists(),
             updates: app.updater.as_ref().map(|_| !app.updates_off.exists()),
         };
         match tray::show_menu(hwnd, options) {
@@ -421,7 +416,6 @@ unsafe fn open_menu(hwnd: HWND, app: &App) {
                     show_error(&format!("No puedo cambiar el arranque: {error}"));
                 }
             }
-            Ok(Some(tray::Choice::Phrases)) => toggle(&app.phrases_off),
             Ok(Some(tray::Choice::Updates)) => toggle(&app.updates_off),
             Ok(Some(tray::Choice::Exit)) => {
                 let _ = DestroyWindow(hwnd);

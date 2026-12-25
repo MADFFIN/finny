@@ -17,7 +17,7 @@ Se actualiza solo y conserva tu mascota y tus ajustes. Si tienes la 0.1.0, insta
 
 - **Clic:** se pone contenta. Con muchos seguidos se marea.
 - **Arrastrar:** la cambia de sitio.
-- **Icono junto al reloj:** elegir mascota, cambiar tu nombre, apagar las frases, arrancar con Windows, actualizar automáticamente o salir.
+- **Icono junto al reloj:** elegir mascota, cambiar tu nombre, arrancar con Windows, actualizar automáticamente o salir.
 
 ## Privacidad
 

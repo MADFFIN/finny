@@ -36,7 +36,6 @@ pub enum Choice {
     Character,
     Name,
     Autostart,
-    Phrases,
     Updates,
     Exit,
 }
@@ -44,7 +43,6 @@ pub enum Choice {
 /// Lo que está activado en el menú.
 pub struct Options {
     pub autostart: bool,
-    pub phrases: bool,
     /// `None` si esta copia no se actualiza sola: no sale en el menú.
     pub updates: Option<bool>,
 }
@@ -57,14 +55,13 @@ pub unsafe fn show_menu(hwnd: HWND, options: Options) -> Result<Option<Choice>> 
         AppendMenuW(menu, MF_STRING, 1, w!("Elegir mascota…"))?;
         AppendMenuW(menu, MF_STRING, 2, w!("Cambiar nombre…"))?;
         AppendMenuW(menu, MF_SEPARATOR, 0, None)?;
-        AppendMenuW(menu, check(options.phrases), 3, w!("Frases"))?;
         let autostart = check(options.autostart);
-        AppendMenuW(menu, autostart, 4, w!("Arrancar con Windows"))?;
+        AppendMenuW(menu, autostart, 3, w!("Arrancar con Windows"))?;
         if let Some(updates) = options.updates {
-            AppendMenuW(menu, check(updates), 5, w!("Actualizar automáticamente"))?;
+            AppendMenuW(menu, check(updates), 4, w!("Actualizar automáticamente"))?;
         }
         AppendMenuW(menu, MF_SEPARATOR, 0, None)?;
-        AppendMenuW(menu, MF_STRING, 6, w!("Salir"))?;
+        AppendMenuW(menu, MF_STRING, 5, w!("Salir"))?;
         let mut cursor = POINT::default();
         GetCursorPos(&mut cursor)?;
         // Windows exige el foco para que el menú se cierre al hacer clic fuera.
@@ -75,10 +72,9 @@ pub unsafe fn show_menu(hwnd: HWND, options: Options) -> Result<Option<Choice>> 
         Ok(match chosen.0 {
             1 => Some(Choice::Character),
             2 => Some(Choice::Name),
-            3 => Some(Choice::Phrases),
-            4 => Some(Choice::Autostart),
-            5 => Some(Choice::Updates),
-            6 => Some(Choice::Exit),
+            3 => Some(Choice::Autostart),
+            4 => Some(Choice::Updates),
+            5 => Some(Choice::Exit),
             _ => None,
         })
     }
