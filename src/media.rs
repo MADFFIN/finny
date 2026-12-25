@@ -131,7 +131,7 @@ fn status(session: &Session) -> Option<Status> {
 }
 
 /// Modo diagnóstico: escribe en la consola todo lo que envía cada aplicación. No guarda nada.
-pub fn diagnose(rules: &Rules, games: game::Rules) -> Result<()> {
+pub fn diagnose(rules: &Rules, games: game::Detector) -> Result<()> {
     println!("Mirando lo que suena y qué programa está delante. Ctrl+C para salir.");
     std::thread::spawn(move || {
         let mut last = None;

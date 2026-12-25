@@ -11,6 +11,7 @@ mod media;
 mod music;
 mod phrases;
 mod position;
+mod registry;
 mod sprite;
 mod state;
 mod tray;
@@ -58,7 +59,10 @@ fn start() -> Result<(), Box<dyn Error>> {
 
     let config = config::Config::load(&root.join("finny.toml"))?;
     if env::args().any(|arg| arg == "--diagnose") {
-        return Ok(media::diagnose(&config.music, config.games)?);
+        return Ok(media::diagnose(
+            &config.music,
+            game::Detector::new(config.games),
+        )?);
     }
 
     if already_running()? {

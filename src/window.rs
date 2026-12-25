@@ -40,6 +40,10 @@ const TIMER_FRAME: usize = 1;
 const TIMER_IDLE: usize = 2;
 /// Vuelve a mirar si hay un juego delante, un rato después de cambiar de ventana.
 const TIMER_GAME: usize = 3;
+/// Milisegundos hasta cada vez que se vuelve a mirar la ventana de delante. La primera deja
+/// margen para no soltar el mando si vuelves enseguida; las demás son para los juegos que tardan
+/// en ocupar toda la pantalla.
+const GAME_CHECKS_MS: [u32; 4] = [2000, 4000, 9000, 15000];
 /// Quita la nube del saludo.
 const TIMER_BUBBLE: usize = 4;
 /// Toca hacer algo por su cuenta.
@@ -83,7 +87,9 @@ struct App {
     /// Fotogramas vistos de la animación actual; sigue contando al repetirse.
     frame: Cell<usize>,
     sound: Cell<Sound>,
-    games: game::Rules,
+    games: game::Detector,
+    /// Veces que se ha vuelto a mirar la ventana de delante.
+    game_checks: Cell<usize>,
     gaming: Cell<bool>,
     hwnd: Cell<HWND>,
     position_file: PathBuf,
@@ -135,7 +141,8 @@ pub fn run(config: Config, root: &Path) -> std::result::Result<(), Box<dyn Error
             last_action: Cell::new(None),
             frame: Cell::new(0),
             sound: Cell::new(Sound::Silence),
-            games: config.games,
+            games: game::Detector::new(config.games),
+            game_checks: Cell::new(0),
             gaming: Cell::new(false),
             hwnd: Cell::default(),
             saved: Cell::new(saved),
@@ -695,9 +702,8 @@ extern "system" fn on_foreground(
                 app.gaming.set(true);
                 update_state(hwnd, app);
             }
-            // Dos segundos de margen: para no soltar el mando si vuelves enseguida, y porque
-            // un juego puede tardar en ocupar toda la pantalla.
-            SetTimer(Some(hwnd), TIMER_GAME, 2000, None);
+            app.game_checks.set(0);
+            SetTimer(Some(hwnd), TIMER_GAME, GAME_CHECKS_MS[0], None);
         }
     });
 }
@@ -794,8 +800,17 @@ extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM)
                 TIMER_FRAME => show_frame(hwnd, app, app.frame.get() + 1),
                 TIMER_IDLE => update_state(hwnd, app),
                 TIMER_GAME => {
-                    let _ = KillTimer(Some(hwnd), TIMER_GAME);
+                    let checks = app.game_checks.get() + 1;
+                    app.game_checks.set(checks);
                     app.gaming.set(game_in_front(app));
+                    match GAME_CHECKS_MS.get(checks) {
+                        Some(&wait) if !app.gaming.get() => {
+                            SetTimer(Some(hwnd), TIMER_GAME, wait, None);
+                        }
+                        _ => {
+                            let _ = KillTimer(Some(hwnd), TIMER_GAME);
+                        }
+                    }
                     update_state(hwnd, app);
                 }
                 TIMER_BUBBLE => hide_bubble(hwnd, app),

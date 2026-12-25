@@ -68,12 +68,17 @@ Sin medir: canales «Topic», anuncios e incógnito.
 
 ## Regla de los juegos
 
-Windows avisa cuando cambia la ventana que está delante (`SetWinEventHook`). Solo se leen el nombre del ejecutable y el tamaño y estilo de la ventana. Es un juego si:
+Windows avisa cuando cambia la ventana que está delante (`SetWinEventHook`). Solo se leen el nombre y la carpeta del ejecutable y el tamaño y estilo de la ventana. Si el antitrampas no deja abrir el proceso, el nombre sale de la lista de programas abiertos. Se decide en este orden (`game.rs`):
 
-1. Está en `apps` (`java.exe` y `javaw.exe` por Minecraft), aunque esté en ventana.
-2. O no tiene barra de título, no está maximizada, ocupa todo el monitor y no está en `not_games`.
+1. Está en `apps`, de los ajustes: es un juego. Por defecto, `java.exe` y `javaw.exe` por Minecraft.
+2. Está en `not_games`, es un navegador instalado (`StartMenuInternet` en el registro) o está en `NOT_GAMES`: no lo es.
+3. Es un juego si ocupa todo el monitor sin barra de título, si está en la carpeta de una tienda (Steam, Epic, Riot...) o si Windows lo tiene en su lista de juegos (`HKCU\System\GameConfigStore`).
 
-Probado por el usuario con Minecraft. Al salir del juego, Finny espera 2 segundos antes de soltar el mando. Si una ventana pasa a pantalla completa sin cambiar de ventana, no se detecta hasta el siguiente cambio.
+Se vuelve a mirar a los 2, 6, 15 y 30 segundos, hasta que resulta ser un juego: algunos tardan en ocupar la pantalla. Al salir, Finny espera 2 segundos antes de soltar el mando.
+
+## Navegadores
+
+Chrome y Opera GX envían título, artista y álbum. Edge no envía el álbum: ahí YouTube Music solo se reconoce por el título o el canal. Firefox está sin probar.
 
 ## Etapas
 

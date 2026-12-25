@@ -34,36 +34,14 @@ title_words = [
 # Si el título contiene algo de esto, no es música. Manda sobre las dos listas anteriores.
 not_music_words = ["reaction", "reacción", "reacciona", "tutorial"]
 
-# Cómo reconocer un juego: cuenta el programa que tienes delante si está en `apps`,
-# o si es una ventana sin bordes que ocupa toda la pantalla y no está en `not_games`.
+# Los juegos se reconocen solos: por la lista de juegos de Windows, por la carpeta de su
+# tienda (Steam, Epic, Riot...) o por ocupar toda la pantalla sin ser un navegador, un
+# reproductor o algo parecido. Esto es solo para corregirlo.
 # Para ver el nombre de cada programa: cargo run -- --diagnose
 [games]
 
 # Siempre son juegos, aunque estén en ventana. Minecraft usa java o javaw.
 apps = ["java.exe", "javaw.exe"]
 
-# Nunca son juegos, aunque ocupen toda la pantalla.
-not_games = [
-    "explorer.exe",
-    "LockApp.exe",
-    "SearchHost.exe",
-    "ShellExperienceHost.exe",
-    "StartMenuExperienceHost.exe",
-    "SnippingTool.exe",
-    "ScreenClippingHost.exe",
-    "ApplicationFrameHost.exe",
-    "chrome.exe",
-    "msedge.exe",
-    "opera.exe",
-    "firefox.exe",
-    "brave.exe",
-    "vivaldi.exe",
-    "vlc.exe",
-    "mpv.exe",
-    "mpc-hc64.exe",
-    "Microsoft.Media.Player.exe",
-    "Spotify.exe",
-    "Discord.exe",
-    "obs64.exe",
-    "POWERPNT.EXE",
-]
+# Nunca son juegos. Ejemplo: not_games = ["MiPrograma.exe"]
+not_games = []
