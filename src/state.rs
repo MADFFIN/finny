@@ -10,6 +10,52 @@ pub enum State {
     GamingWithMusic,
 }
 
+/// Paso entre dos estados: sacar algo o guardarlo.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Step {
+    /// El estado en el que se usa lo que saca o guarda.
+    pub item: State,
+    /// Guardarlo es sacarlo al revés.
+    pub back: bool,
+    /// Cómo queda al acabar.
+    pub to: State,
+}
+
+impl State {
+    /// Desde dónde se llega. Para jugar con música se pone antes los audífonos, como para bailar.
+    fn before(self) -> Option<Self> {
+        match self {
+            Self::Awake => None,
+            Self::GamingWithMusic => Some(Self::Dancing),
+            _ => Some(Self::Awake),
+        }
+    }
+}
+
+/// Lo siguiente que hace para pasar de `from` a `to`; `None` si ya está.
+pub fn next_step(from: State, to: State) -> Option<Step> {
+    if from == to {
+        return None;
+    }
+    let mut next = to;
+    while let Some(before) = next.before() {
+        if before == from {
+            return Some(Step {
+                item: next,
+                back: false,
+                to: next,
+            });
+        }
+        next = before;
+    }
+    // Lo que tiene no sirve para lo que viene: lo guarda.
+    from.before().map(|before| Step {
+        item: from,
+        back: true,
+        to: before,
+    })
+}
+
 /// Animación que se ve un momento por encima del estado.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Reaction {
@@ -177,6 +223,34 @@ mod tests {
         assert_eq!(gaming(Sound::Silence), State::Gaming);
         assert_eq!(gaming(Sound::Video), State::Gaming);
         assert_eq!(gaming(Sound::Music), State::GamingWithMusic);
+    }
+
+    #[test]
+    fn takes_out_only_what_it_needs() {
+        use State::*;
+        let path = |mut from, to| {
+            let mut steps = Vec::new();
+            while let Some(step) = next_step(from, to) {
+                steps.push((step.item, step.back));
+                from = step.to;
+            }
+            assert_eq!(from, to);
+            steps
+        };
+        assert_eq!(path(Awake, Watching), [(Watching, false)]);
+        assert_eq!(path(Watching, Awake), [(Watching, true)]);
+        assert_eq!(path(Dancing, GamingWithMusic), [(GamingWithMusic, false)]);
+        assert_eq!(path(GamingWithMusic, Dancing), [(GamingWithMusic, true)]);
+        assert_eq!(
+            path(Watching, GamingWithMusic),
+            [(Watching, true), (Dancing, false), (GamingWithMusic, false)]
+        );
+        let all = [Awake, Asleep, Dancing, Watching, Gaming, GamingWithMusic];
+        for from in all {
+            for to in all {
+                assert!(path(from, to).len() <= 3);
+            }
+        }
     }
 
     #[test]

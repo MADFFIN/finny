@@ -80,3 +80,22 @@ durations_ms = [130, 100, 150, 100, 130, 300]
 [eating]
 image = "eating.png"
 durations_ms = [700, 300, 200, 200, 200, 300, 200, 200, 200, 700]
+
+# Sacar lo que usa, antes de empezar. Para guardarlo, lo hace al revés y más rápido.
+[headphones]
+image = "headphones.png"
+durations_ms = [130, 130, 260, 110, 150, 260]
+
+# Las palomitas y las gafas.
+[popcorn]
+image = "popcorn.png"
+durations_ms = [220, 130, 240, 320, 200, 130, 200]
+
+[controller]
+image = "controller.png"
+durations_ms = [130, 110, 260, 120, 130, 240]
+
+# El mando, con los audífonos ya puestos.
+[controller_music]
+image = "controller_music.png"
+durations_ms = [130, 110, 260, 120, 130, 240]

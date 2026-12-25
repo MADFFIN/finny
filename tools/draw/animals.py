@@ -237,7 +237,7 @@ def dance(s,dx,dy,L,R,tap,notes,w):
         if pose=='down': rest(t,s,side)
         else: arm(t,s,pose,side=='R')
     k=int(dx/2);c.g.update({(x+k,y):a for (x,y),a in t.g.items()})
-    feet(c,s,tap);head(c,s,dx,dy,'happy','open',-dy if s is CAP else 0)
+    feet(c,s,tap);head(c,s,dx,dy,'happy','open',-dy if s is CAP else 0,phones(s))
     for n in notes:over(c,note(*n),WH)
     return fin(c,s)
 RE,CY=(214,48,56,255),(64,190,222,255)
@@ -257,7 +257,7 @@ def watch(s,pose='hold',dy=0,mouth='w',less=0,w=0):
         arm(c,s,'eat',True);k=1 if s is FOX else 0
         put(c,{(27,29+k),(28,29+k),(27,30+k),(28,30+k),(29,29+k)},base.YE,s.K);c.g[(28,29+k)]=WH
     return fin(c,s)
-def phones(s,back):
+def phones(s):
     def f(c):
         r=c.el(27.5,22,20.6,16.4,0,2.2);i=c.el(27.5,22,18.8,14.4,0,2.2);put(c,{p for p in r-i if p[1]<18},base.VI,s.K)
         for g in(ID,m):
@@ -269,7 +269,7 @@ def game(s,dx=0,dy=0,l=0,r=0,eyes='open',tongue=False,music=False,notes=(),tilt=
     def hat(t):
         if s is not CAP:
             for f in(ID,m): line(t,s,f({(14,14),(15,14),(16,15),(17,15),(18,16)}))
-        if music: phones(s,0)(t)
+        if music: phones(s)(t)
     head(c,s,dx,dy,eyes,'tongue' if tongue and s is not CAP else 'w',-dy,hat)
     for n in notes:over(c,note(*n),WH)
     return fin(c,s)
@@ -299,6 +299,22 @@ def react(s,lift=0,dx=0,dy=0,eyes='happy',mouth='open',L='down',R='down',kick=(0
     # el capibara no se ríe: cierra los ojos, a gusto
     head(c,s,dx,dy,'shut' if s is CAP and eyes=='happy' else eyes,mouth,-max(dy,0) if s is CAP else 0)
     return o.finish(fin(c,s,61),lift,hearts)
+def step(s,dx=0,dy=0,eyes='open',mouth='w',L='down',R='down',back=None,front=None,phones=None,glasses=None,lift=0):
+    c=C();tail(c,s);torso(c,s);feet(c,s)
+    if front:c.g.update(item(s,*front))
+    for side,pose in(('L',L),('R',R)):
+        if pose=='down':rest(c,s,side)
+        elif pose!='eat':arm(c,s,pose,side=='R',-lift)
+    hat=None if phones is None else lambda t:t.g.update(item(s,'phones',0,phones))
+    head(c,s,dx,dy,'shut' if s is CAP and eyes=='happy' else eyes,mouth,-max(dy,0) if s is CAP else 0,hat)
+    if R=='eat':arm(c,s,'eat',True)
+    if glasses is not None:c.g.update(item(s,'glasses',0,dy+glasses))
+    return o.behind(fin(c,s),item(s,*back) if back else {})
+def item(s,kind,dx,dy):
+    if kind=='phones':t=C();phones(s)(t)
+    elif kind=='glasses':t=C();glasses(t,s,0)
+    else:return o.item(kind,dx,dy)
+    return {(x+dx,y+dy):k for (x,y),k in t.g.items()}
 def eating(s,food,eaten,dy=0,up=0,eyes='open',mouth='w'):
     c=C();tail(c,s);torso(c,s);feet(c,s);head(c,s,0,dy,eyes,mouth,-dy if s is CAP else 0);food(c,eaten,-up)
     for right in(False,True): arm(c,s,'hold',right,-up,-2 if right else 2)
@@ -311,11 +327,11 @@ def build(s):
     n=lambda *a:a
     if cap: # casi no se inmuta; la mandarina bota
         DA=[dance(s,-1,0,'down','mid','L',[(49,3)],0),dance(s,0,2,'down','down',None,[(50,1)],0),dance(s,1,0,'mid','down','R',[(2,3)],0),dance(s,0,2,'down','down',None,[(1,1)],0),dance(s,0,0,'mid','mid',None,[(1,4),(49,4)],0),dance(s,0,2,'down','down',None,[(1,2),(49,2)],0)]
-    else: DA=[dance(s,-2,0,'down','up','L',[(24,1)],1),dance(s,0,1,'mid','mid',None,[(26,1)],-2),dance(s,2,0,'up','down','R',[(28,1)],-4),dance(s,0,1,'mid','mid',None,[(25,1)],-2),dance(s,0,0,'up','up',None,[(24,1)],1),dance(s,0,1,'mid','mid',None,[(25,1)],-2)]
+    else: DA=[dance(s,-2,0,'down','up','L',[(49,3)],1),dance(s,0,1,'mid','mid',None,[(50,1)],-2),dance(s,2,0,'up','down','R',[(2,3)],-4),dance(s,0,1,'mid','mid',None,[(1,1)],-2),dance(s,0,0,'up','up',None,[(1,4),(49,4)],1),dance(s,0,1,'mid','mid',None,[(1,2),(49,2)],-2)]
     WA=[watch(s),watch(s,'hold',1,'gulp',1,-2),watch(s,'eat',1,'w',1),watch(s,'hold',0,'chew',1),watch(s,'hold',1,'chew',1,-1),watch(s,'hold',0,'chew',1),watch(s,'hold',1,'chew',1,-1)]
     GA=[game(s),game(s,l=1),game(s),game(s,r=1),game(s,tongue=True,w=-2),game(s,tongue=True,r=1,w=-2),game(s,-1,0,tongue=True,tilt=-1,w=-3),game(s,1,0,tongue=True,tilt=1),game(s,eyes='shut')]
-    GM=[game(s,-1,0,music=True,w=1),game(s,0,1,l=1,music=True,w=-2,notes=[(49,1)] if cap else [(25,1)]),game(s,1,0,music=True,w=-4),game(s,0,1,r=1,music=True,w=-2,notes=[(1,1)] if cap else [(26,1)])]
-    return [AW,SL,DA,WA,GA,GM]+o.reactions(partial(react,s),lambda *a:fin(lying(s,*a),s),5)+o.idles(partial(react,s),partial(eating,s),FOOD.get(s,base.fish))
+    GM=[game(s,-1,0,music=True,w=1),game(s,0,1,l=1,music=True,w=-2,notes=[(49,1)]),game(s,1,0,music=True,w=-4),game(s,0,1,r=1,music=True,w=-2,notes=[(1,1)])]
+    return [AW,SL,DA,WA,GA,GM]+o.reactions(partial(react,s),lambda *a:fin(lying(s,*a),s),5)+o.idles(partial(react,s),partial(eating,s),FOOD.get(s,base.fish))+o.transitions(partial(step,s),1 if cap else -1)
 # carpeta de cada uno en `characters`
 FOLDERS=dict(raccoon=COON,fox=FOX,capybara=CAP,cat_black=CATS['negro'],cat_orange=CATS['naranja'],cat_siamese=CATS['siames'],cat_tuxedo=CATS['esmoquin'],cat_calico=CATS['calico'],cat_gray=CATS['gris'])
 if __name__=='__main__':

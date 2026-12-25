@@ -128,7 +128,7 @@ def dance(dx,dy,L,R,tap=None,notes=()):
         else: arm(t,POSE[pose] if side=='L' else m(POSE[pose]))
     s=int(dx/2)
     for (x,y),k in t.g.items(): c.g[(x+s,y)]=k
-    feet(c,tap);head(c,dx,dy,'happy','open')
+    feet(c,tap);head(c,dx,dy,'happy','open');phones(c,dx,dy)
     for n in notes:over(c,note(*n),W)
     return holes(c)
 def moved(c,draw,dy):
@@ -224,6 +224,35 @@ def idles(react,eating,food):
         [react(0,0,1,'half','w','mid','mid'),react(0,0,-1,'shut','yawn','up','up'),react(0,-2,-1,'shut','yawn','up','up'),react(0,2,-1,'shut','yawn','up','up'),react(0,0,1,'shut','w','mid','mid'),react(0,0,0,'happy','w')],
         [react(0,0,2,'open','w'),react(4,0,-1,'open','open','mid','mid'),react(6,0,0,'open','open','up','up'),react(3,0,0,'open','open','mid','mid'),react(0,0,2,'shut','w','mid','mid'),react(0,0,0,'open','w')],
         [e(0),e(0,1,1,mouth='gulp'),e(3,0,0,mouth='chew'),e(3,1,0,'shut','chew'),e(3,0,0,mouth='chew'),e(3,2,2,mouth='gulp'),e(7,0,0,mouth='chew'),e(7,1,0,'shut','chew'),e(7,0,0,mouth='chew'),react(0,0,0,'happy','open')]]
+# sacar las cosas antes de usarlas; para guardarlas, la app lo hace al revés
+def item(kind,dx,dy):
+    t=C();{'phones':lambda:phones(t,0,0),'bucket':lambda:bucket(t),'glasses':lambda:glasses(t,6),'pad':lambda:pad(t)}[kind]()
+    return {(x+dx,y+dy):k for (x,y),k in t.g.items()}
+def behind(c,g):
+    """Pone `g` por detrás de lo dibujado y recorta lo que se sale."""
+    c.g={p:k for p,k in {**g,**c.g}.items() if 0<=p[0]<W_ and -TOP<=p[1]<H_};return c
+def step(dx=0,dy=0,eyes='open',mouth='w',L='down',R='down',back=None,front=None,phones=None,glasses=None,lift=0):
+    """`back` va detrás del cuerpo y `front`, en la barriga. Los audífonos y las gafas dicen lo que les falta para llegar a su sitio."""
+    c=C();torso(c);feet(c)
+    if front:c.g.update(item(*front))
+    for side,pose in(('L',L),('R',R)):
+        if pose=='down':rest(c,side)
+        elif pose!='eat':arm(c,{(x,y-lift) for x,y in(POSE[pose] if side=='L' else m(POSE[pose]))})
+    head(c,dx,dy,eyes,mouth)
+    if phones is not None:c.g.update(item('phones',dx,dy+phones))
+    if R=='eat':arm(c,m(POSE['eat']))
+    if glasses is not None:c.g.update(item('glasses',0,dy+glasses))
+    return behind(end(c),item(*back) if back else {})
+def transitions(step,side=1):
+    """Audífonos, palomitas, mando y mando con los audífonos puestos. `side` es por donde saca las palomitas: 1, derecha."""
+    look,near=('right','R') if side>0 else ('left','L');F={'L':'hold','R':'hold'};pop=dict(front=('bucket',0,4))
+    def pad(on): return [step(0,3,'shut',phones=on),step(0,1,'left','w','mid','mid',back=('pad',0,-38),phones=on),step(0,0,'open','open','up','up',back=('pad',0,-45),phones=on),
+        step(0,1,'happy',**F,front=('pad',0,-2),lift=5,phones=on),step(0,3,'shut',**F,front=('pad',0,4),phones=on),step(0,0,'happy',**F,front=('pad',0,4),phones=on)]
+    return [
+        [step(0,3,'shut'),step(0,1,'left','w','mid','mid',back=('phones',0,-5)),step(0,0,'open','open','up','up',back=('phones',0,-12)),step(0,1,'shut','w','up','up',phones=-6),step(0,3,'shut','w','up','up',phones=0),step(0,0,'happy','w','mid','mid',phones=0)],
+        [step(side,1,look,**{near:'mid'}),step(side,2,look,**{near:'mid'},back=('bucket',14*side,3)),step(side,0,look,'open',**{near:'mid'},back=('bucket',19*side,-1)),
+         step(0,2,'happy',**F,**pop),step(0,1,'open','w','hold','eat',glasses=10,**pop),step(0,-1,'shut','w','hold','eat',glasses=4,**pop),step(0,1,'open','w','hold','eat',glasses=0,**pop)],
+        pad(None),pad(0)]
 AW=[awake('open'),awake('shut'),awake('open'),awake('left')]
 SL=[asleep(0,[zed(45,23,4)]),asleep(1,[zed(45,22,4),zed(49,13,6)])]
 DA=[dance(-2,0,'down','up','L',[(49,3)]),dance(0,1,'mid','mid',None,[(50,1)]),dance(2,0,'up','down','R',[(2,3)]),dance(0,1,'mid','mid',None,[(1,1)]),dance(0,-1,'up','up',None,[(1,4),(49,4)]),dance(0,1,'mid','mid',None,[(1,2),(49,2)])]
@@ -231,4 +260,4 @@ WA=[watch(),watch('hold',1,'gulp',1),watch('eat',1,'w',1),watch('hold',0,'chew',
 GA=[game(),game(l=1),game(),game(r=1),game(tongue=True),game(tongue=True,r=1),game(-1,0,tongue=True,tilt=-1),game(1,0,tongue=True,tilt=1),game(eyes='shut')]
 GM=[game(-1,0,music=True,notes=[(50,3)]),game(0,1,l=1,music=True,notes=[(50,1)]),game(1,0,music=True,notes=[(1,3)]),game(0,1,r=1,music=True,notes=[(1,1)])]
 if __name__=='__main__':
-    i=C();head(i);export('panda',[AW,SL,DA,WA,GA,GM]+reactions(react,lying)+idles(react,eating,bamboo),centered(i,40),40)
+    i=C();head(i);export('panda',[AW,SL,DA,WA,GA,GM]+reactions(react,lying)+idles(react,eating,bamboo)+transitions(step),centered(i,40),40)

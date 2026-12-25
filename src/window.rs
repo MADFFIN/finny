@@ -7,7 +7,7 @@ use crate::{
     phrases::{self, Moment},
     position, show_error,
     sprite::Sprite,
-    state::{self, Clicks, Reaction, Sound, State},
+    state::{self, Clicks, Reaction, Sound, State, Step},
     tray,
     update::Updater,
 };
@@ -72,6 +72,9 @@ struct App {
     scale: usize,
     sleep_after: Duration,
     state: Cell<State>,
+    /// El estado que se ve: tarda en llegar a `state` lo que tarda en sacar o guardar las cosas.
+    pose: Cell<State>,
+    step: Cell<Option<Step>>,
     /// Lo que hace un momento en vez de la animación de su estado.
     reaction: Cell<Option<Reaction>>,
     clicks: Cell<Clicks>,
@@ -125,6 +128,8 @@ pub fn run(config: Config, root: &Path) -> std::result::Result<(), Box<dyn Error
             scale: config.scale,
             sleep_after: config.sleep_after(),
             state: Cell::new(State::Awake),
+            pose: Cell::new(State::Awake),
+            step: Cell::new(None),
             reaction: Cell::new(None),
             clicks: Cell::default(),
             last_action: Cell::new(None),
@@ -506,26 +511,66 @@ unsafe fn bottom_right(width: i32, height: i32) -> Result<POINT> {
 /// Dibuja un fotograma de la animación actual y programa el siguiente.
 unsafe fn show_frame(hwnd: HWND, app: &App, mut index: usize) {
     let character = app.character.borrow();
-    let mut animation = character.animation(app.state.get());
     if let Some(reaction) = app.reaction.get() {
         let reacting = character.reaction(reaction);
         let end = reaction.rounds().map(|n| n * reacting.frames.len());
         if end.is_some_and(|end| index >= end) {
             app.reaction.set(None);
             index = 0;
-        } else {
-            animation = reacting;
         }
     }
+    let mut back = false;
+    let animation = if let Some(reaction) = app.reaction.get() {
+        character.reaction(reaction)
+    } else {
+        loop {
+            let Some(step) = app.step.get() else {
+                app.step
+                    .set(state::next_step(app.pose.get(), app.state.get()));
+                if app.step.get().is_none() {
+                    break character.animation(app.pose.get());
+                }
+                index = 0;
+                continue;
+            };
+            match character.transition(step.item) {
+                Some(animation) if index < animation.frames.len() => {
+                    back = step.back;
+                    break animation;
+                }
+                _ => {
+                    app.pose.set(step.to);
+                    app.step.set(None);
+                    index = 0;
+                    // Habla al acabar: la nube taparía lo que saca por encima de la cabeza.
+                    let moment = match step.to {
+                        State::Dancing => Some(Moment::Music),
+                        State::Watching => Some(Moment::Video),
+                        _ => None,
+                    };
+                    if let Some(moment) = moment
+                        && step.to == app.state.get()
+                    {
+                        unsafe { chat(hwnd, app, moment) };
+                    }
+                }
+            }
+        }
+    };
     app.frame.set(index);
-    let index = index % animation.frames.len();
+    let mut index = index % animation.frames.len();
+    let mut duration_ms = animation.durations_ms[index];
+    if back {
+        index = animation.frames.len() - 1 - index;
+        duration_ms = animation.durations_ms[index] * 7 / 10;
+    }
     let frame = &animation.frames[index];
     unsafe {
         if let Err(error) = draw(hwnd, &Sprite::scaled(&frame.pixels, frame.width, app.scale)) {
             eprintln!("no se pudo dibujar: {error}");
         }
         if animation.frames.len() > 1 {
-            SetTimer(Some(hwnd), TIMER_FRAME, animation.durations_ms[index], None);
+            SetTimer(Some(hwnd), TIMER_FRAME, duration_ms, None);
         } else {
             let _ = KillTimer(Some(hwnd), TIMER_FRAME);
         }
@@ -534,6 +579,9 @@ unsafe fn show_frame(hwnd: HWND, app: &App, mut index: usize) {
 
 unsafe fn react(hwnd: HWND, app: &App, reaction: Reaction) {
     app.reaction.set(Some(reaction));
+    // Reacciona con las manos vacías: después vuelve a sacar lo que usaba.
+    app.pose.set(State::Awake);
+    app.step.set(None);
     unsafe { show_frame(hwnd, app, 0) };
 }
 
@@ -601,6 +649,11 @@ fn watch_sound(hwnd: HWND, rules: Rules) {
         let mut last = Sound::Silence;
         let mut on_change = |sessions: &[_]| {
             let mut sound = media::current_sound(sessions, &rules);
+            if sound == Sound::Silence && last != Sound::Silence {
+                // Entre una canción y otra hay un silencio breve: que no guarde las cosas.
+                std::thread::sleep(Duration::from_secs(1));
+                sound = media::current_sound(sessions, &rules);
+            }
             if sound == Sound::Video && last != Sound::Video {
                 // El álbum llega unas décimas después que el título: puede acabar siendo música.
                 std::thread::sleep(Duration::from_millis(500));
@@ -660,17 +713,17 @@ unsafe fn update_state(hwnd: HWND, app: &App) {
                 react(hwnd, app, Reaction::Waking);
             } else if !app.reaction.get().is_some_and(Reaction::is_answer) {
                 app.reaction.set(None);
-                show_frame(hwnd, app, 0);
+                // Si está sacando o guardando algo, antes lo termina.
+                if app.step.get().is_none() {
+                    show_frame(hwnd, app, 0);
+                }
             } // si no, el estado nuevo se verá al acabar la reacción
             if before == State::Asleep {
                 app.in_use_since.set(Instant::now());
             }
-            match state {
-                State::Dancing => chat(hwnd, app, Moment::Music),
-                State::Watching => chat(hwnd, app, Moment::Video),
-                State::Awake if before == State::Asleep => chat(hwnd, app, Moment::Waking),
-                _ => false,
-            };
+            if before == State::Asleep && state == State::Awake {
+                chat(hwnd, app, Moment::Waking);
+            }
             try_update(app);
         }
         match state::next_check(state, idle, app.sleep_after) {

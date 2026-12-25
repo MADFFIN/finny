@@ -21,6 +21,8 @@ pub struct Character {
     gaming_music: Animation,
     /// En el orden de `Reaction`.
     reactions: [Animation; 10],
+    /// Sacar los audífonos, las palomitas, el mando y el mando con los audífonos puestos.
+    transitions: [Animation; 4],
 }
 
 pub struct Animation {
@@ -48,6 +50,10 @@ struct CharacterFile {
     stretching: AnimationFile,
     hopping: AnimationFile,
     eating: AnimationFile,
+    headphones: AnimationFile,
+    popcorn: AnimationFile,
+    controller: AnimationFile,
+    controller_music: AnimationFile,
 }
 
 #[derive(Deserialize)]
@@ -133,6 +139,12 @@ impl Character {
                 Animation::load(files, file.hopping, 1)?,
                 Animation::load(files, file.eating, 1)?,
             ],
+            transitions: [
+                Animation::load(files, file.headphones, 1)?,
+                Animation::load(files, file.popcorn, 1)?,
+                Animation::load(files, file.controller, 1)?,
+                Animation::load(files, file.controller_music, 1)?,
+            ],
         };
         let size = |animation: &Animation| {
             let frame = &animation.frames[0];
@@ -146,7 +158,10 @@ impl Character {
             &character.gaming,
             &character.gaming_music,
         ];
-        let mut others = others.into_iter().chain(&character.reactions);
+        let mut others = others
+            .into_iter()
+            .chain(&character.reactions)
+            .chain(&character.transitions);
         let same = others.all(|other| size(other) == expected);
         drop(others);
         if !same {
@@ -157,6 +172,18 @@ impl Character {
 
     pub fn reaction(&self, reaction: Reaction) -> &Animation {
         &self.reactions[reaction as usize]
+    }
+
+    /// Cómo saca lo que usa en `state`; `None` si no usa nada.
+    pub fn transition(&self, state: State) -> Option<&Animation> {
+        let index = match state {
+            State::Awake | State::Asleep => return None,
+            State::Dancing => 0,
+            State::Watching => 1,
+            State::Gaming => 2,
+            State::GamingWithMusic => 3,
+        };
+        Some(&self.transitions[index])
     }
 
     pub fn animation(&self, state: State) -> &Animation {
@@ -215,7 +242,8 @@ mod tests {
                 State::GamingWithMusic,
             ];
             let animations = states.map(|state| character.animation(state));
-            for animation in animations.into_iter().chain(&character.reactions) {
+            let others = character.reactions.iter().chain(&character.transitions);
+            for animation in animations.into_iter().chain(others) {
                 for frame in &animation.frames {
                     assert_eq!((frame.width, frame.height), (56, 68));
                     assert_eq!(frame.pixels.len(), 56 * 68);

@@ -133,7 +133,7 @@ def shrimp(c,eaten,dy,front=False):
 def export(folder,animations,icon,size):
     """Guarda las animaciones, en este orden, y el icono de la bandeja."""
     d=f'{CHARACTERS}/{folder}';os.makedirs(d,exist_ok=True)
-    for name,frames in zip(('awake','asleep','dancing','watching','gaming','gaming_music','happy','dizzy','dragged','landing','waking','looking','waving','stretching','hopping','eating'),animations,strict=True):
+    for name,frames in zip(('awake','asleep','dancing','watching','gaming','gaming_music','happy','dizzy','dragged','landing','waking','looking','waving','stretching','hopping','eating','headphones','popcorn','controller','controller_music'),animations,strict=True):
         assert all(0<=x<W_ and -TOP<=y<H_ for f in frames for x,y in f.g),(folder,name,'se sale del fotograma')
         save(f'{d}/{name}.png',frames,top=TOP)
     assert all(0<=x<size and 0<=y<size for x,y in icon.g),(folder,'el icono se sale')

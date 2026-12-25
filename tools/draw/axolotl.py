@@ -89,9 +89,9 @@ def dance(dx,dy,L,R,tap,notes,d,w):
         else: o.arm(t,o.POSE[pose] if side=='L' else m(o.POSE[pose]))
     s=int(dx/2)
     for (x,y),k in t.g.items(): c.g[(x+s,y)]=k
-    o.feet(c,tap);head(c,dx,dy,'happy','open',d)
-    for n in notes:over(c,note(*n),WHI)
-    return fin(c,w)
+    o.feet(c,tap);head(c,dx,dy,'happy','open',d);phones(c,dx,dy);fin(c,w)
+    for n in notes:over(c,note(*n),WHI)  # por encima de las branquias
+    return c
 RE,CY=(214,48,56,255),(64,190,222,255)
 def glasses(c,dy):
     fr=C()
@@ -123,6 +123,7 @@ def game(dx=0,dy=0,l=0,r=0,eyes='open',tongue=False,music=False,notes=(),tilt=0,
     if music:phones(c,dx,dy)
     for n in notes:over(c,note(*n),WHI)
     return fin(c,w)
+o.phones,o.glasses=phones,lambda c,dy:glasses(c,dy-6)
 def clip(c): c.g={p:k for p,k in c.g.items() if 0<=p[0]<56 and 0<=p[1]<60};return c
 AW=[awake(),awake('shut',1),awake('open',0,-2),awake('left',-1,-2)]
 def lying(eyes,mouth,up):
@@ -137,10 +138,10 @@ def sleep(up,z):
     return clip(c)
 o.end=lambda c:fin(c,0,61)  # al patalear, el contorno de la pata baja una fila más antes de levantarlo
 SL=[sleep(0,[zed(45,19,4)]),sleep(1,[zed(43,18,4),zed(48,9,6)])]
-DA=[dance(-2,0,'down','up','L',[(16,1)],-2,0),dance(0,1,'mid','mid',None,[(24,1)],3,-2),dance(2,0,'up','down','R',[(33,1)],-2,-4),dance(0,1,'mid','mid',None,[(24,1)],3,-2),dance(0,-1,'up','up',None,[],-3,0),dance(0,1,'mid','mid',None,[(18,1),(31,1)],3,-2)]
+DA=[dance(-2,0,'down','up','L',[(49,-5)],-2,0),dance(0,1,'mid','mid',None,[(50,-5)],3,-2),dance(2,0,'up','down','R',[(2,-5)],-2,-4),dance(0,1,'mid','mid',None,[(1,-5)],3,-2),dance(0,-1,'up','up',None,[],-3,0),dance(0,1,'mid','mid',None,[(1,-5),(49,-5)],3,-2)]
 WA=[watch(),watch('hold',1,'gulp',1,-2,-2),watch('eat',1,'w',1,1),watch('hold',0,'chew',1),watch('hold',1,'chew',1,1),watch('hold',0,'chew',1),watch('hold',1,'chew',1,1)]
 GA=[game(),game(l=1),game(),game(r=1),game(tongue=True,w=-2),game(tongue=True,r=1,w=-2),game(-1,0,tongue=True,tilt=-1,d=-1,w=-2),game(1,0,tongue=True,tilt=1,d=-1),game(eyes='shut',d=1)]
 GM=[game(-1,0,music=True,d=-2),game(0,1,l=1,music=True,notes=[(49,1)],d=3,w=-2),game(1,0,music=True,d=-2,w=-4),game(0,1,r=1,music=True,notes=[(1,1)],d=3,w=-2)]
 if __name__=='__main__':
     i=C();head(i);ys=[y for _,y in i.g];ay=(56-(max(ys)-min(ys)+1))//2-min(ys)
-    i.g={(x,y+ay):k for (x,y),k in i.g.items() if 0<=x<56};export('axolotl',[AW,SL,DA,WA,GA,GM]+o.reactions(o.react,lying,6)+o.idles(o.react,o.eating,base.shrimp),i,56)
+    i.g={(x,y+ay):k for (x,y),k in i.g.items() if 0<=x<56};export('axolotl',[AW,SL,DA,WA,GA,GM]+o.reactions(o.react,lying,6)+o.idles(o.react,o.eating,base.shrimp)+o.transitions(o.step,-1),i,56)
