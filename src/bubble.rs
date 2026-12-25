@@ -1,6 +1,6 @@
-use crate::{position, sprite::Sprite, window::draw};
+use crate::{position, sprite::Sprite};
 use windows::{
-    Win32::{Foundation::*, Graphics::Gdi::*, UI::WindowsAndMessaging::*},
+    Win32::{Foundation::*, Graphics::Gdi::*},
     core::{Result, w},
 };
 
@@ -20,46 +20,38 @@ struct Text {
     ink: Vec<bool>,
 }
 
-/// Muestra `text` en una nube junto a `finny`. No recibe clics ni quita el foco.
-pub unsafe fn show(finny: RECT, monitor: RECT, text: &str, scale: usize) -> Result<HWND> {
-    unsafe {
-        let text = render(text)?;
-        let (width, height) = size(&text);
-        let (w, h) = ((width * scale) as i32, (height * scale) as i32);
-        let center = (finny.left + finny.right) / 2;
-        // Si no cabe encima, sale debajo.
-        let below = finny.top - h < monitor.top;
-        let left = center - w / 2;
-        let top = if below { finny.bottom } else { finny.top - h };
-        let place = position::clamp(
-            RECT {
-                left,
-                top,
-                right: left + w,
-                bottom: top + h,
-            },
-            monitor,
-        );
-        let tail = (center - place.x).max(0) as usize / scale;
-        let sprite = cloud(&text, tail, below, scale);
-        let hwnd = CreateWindowExW(
-            WS_EX_LAYERED | WS_EX_TRANSPARENT | WS_EX_TOPMOST | WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW,
-            w!("STATIC"),
-            None,
-            WS_POPUP,
-            place.x,
-            place.y,
-            w,
-            h,
-            None,
-            None,
-            None,
-            None,
-        )?;
-        draw(hwnd, &sprite)?;
-        let _ = ShowWindow(hwnd, SW_SHOWNOACTIVATE);
-        Ok(hwnd)
-    }
+/// Dibuja la nube de `finny` con `text` y dice dónde va.
+pub unsafe fn compose(
+    finny: RECT,
+    monitor: RECT,
+    text: &str,
+    scale: usize,
+) -> Result<(POINT, Sprite)> {
+    let text = unsafe { render(text)? };
+    let (width, height) = size(&text);
+    let (w, h) = ((width * scale) as i32, (height * scale) as i32);
+    let center = (finny.left + finny.right) / 2;
+    // Si no cabe encima, sale debajo.
+    let below = finny.top - h < monitor.top;
+    let left = center - w / 2;
+    let top = if below { finny.bottom } else { finny.top - h };
+    let place = position::clamp(
+        RECT {
+            left,
+            top,
+            right: left + w,
+            bottom: top + h,
+        },
+        monitor,
+    );
+    let tail = (center - place.x).max(0) as usize / scale;
+    Ok((place, cloud(&text, tail, below, scale)))
+}
+
+/// Lo que miden las nubes con la frase más larga. Solo la pasa un saludo con un nombre muy largo.
+pub fn usual_size(scale: usize) -> (usize, usize) {
+    // 13 es el alto de la letra.
+    (190 * scale, (13 + 2 * (PUFF + 1) + TAIL) * scale)
 }
 
 fn size(text: &Text) -> (usize, usize) {
@@ -175,6 +167,15 @@ unsafe fn render(text: &str) -> Result<Text> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn long_phrases_fit_in_the_usual_size() {
+        for phrase in ["Llevas 2 horas, ¿descansas?", "¡Buenas noches, M4DFFIN!"] {
+            let (width, height) = size(&unsafe { render(phrase).unwrap() });
+            assert!(width <= usual_size(1).0, "{phrase}: {width}");
+            assert_eq!(height, usual_size(1).1);
+        }
+    }
 
     #[test]
     fn draws_the_whole_cloud_inside_its_frame() {

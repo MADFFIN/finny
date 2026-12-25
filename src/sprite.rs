@@ -56,11 +56,32 @@ impl Sprite {
             .collect())
     }
 
+    /// Todo transparente.
+    pub fn blank(width: usize, height: usize) -> Self {
+        Self {
+            width,
+            height,
+            pixels: vec![0; width * height],
+        }
+    }
+
     pub fn scaled(pixels: &[u32], width: usize, scale: usize) -> Self {
         Self {
             width: width * scale,
             height: pixels.len() / width * scale,
             pixels: upscale(pixels, width, scale),
+        }
+    }
+
+    /// Pinta `other` encima. Los dibujos no tienen medias transparencias: tapa o no tapa.
+    pub fn put(&mut self, other: &Self, left: usize, top: usize) {
+        for (y, row) in other.pixels.chunks_exact(other.width).enumerate() {
+            let start = (top + y) * self.width + left;
+            for (pixel, &new) in self.pixels[start..].iter_mut().zip(row) {
+                if new != 0 {
+                    *pixel = new;
+                }
+            }
         }
     }
 
@@ -140,6 +161,18 @@ mod tests {
             upscale(&[1, 2, 3, 4], 2, 2),
             [1, 1, 2, 2, 1, 1, 2, 2, 3, 3, 4, 4, 3, 3, 4, 4]
         );
+    }
+
+    #[test]
+    fn puts_a_drawing_on_top_of_another() {
+        let sprite = |width, pixels: &[u32]| Sprite {
+            width,
+            height: pixels.len() / width,
+            pixels: pixels.into(),
+        };
+        let mut under = sprite(3, &[1, 1, 1, 1, 1, 1]);
+        under.put(&sprite(2, &[7, 0]), 1, 1);
+        assert_eq!(under.pixels, [1, 1, 1, 1, 7, 1]);
     }
 
     #[test]

@@ -34,9 +34,11 @@ use windows::{
     core::{PCWSTR, Result, w},
 };
 
-/// Clase de la ventana; `installer.nsi` la busca para cerrar Finny. Lleva «Chrome» porque así
-/// OBS, en automático, la captura con el método que respeta la transparencia.
-const CLASS: PCWSTR = w!("FinnyChrome");
+/// Clase de la ventana que recibe el ratón; `installer.nsi` la busca para cerrar Finny.
+const CLASS: PCWSTR = w!("Finny");
+/// Clase de la ventana que se ve. Lleva «Chrome» porque así OBS, en automático, la captura con
+/// el método que respeta la transparencia.
+const STAGE_CLASS: PCWSTR = w!("FinnyChrome");
 
 /// Pasa al siguiente fotograma.
 const TIMER_FRAME: usize = 1;
@@ -89,8 +91,11 @@ struct App {
     last_late: Cell<Option<Instant>>,
     /// Desde cuándo se usa el PC sin descansar.
     in_use_since: Cell<Instant>,
-    /// Nube del saludo, mientras se ve.
-    bubble: Cell<Option<HWND>>,
+    /// Nube con lo que dice, mientras se ve, y dónde está contando desde la esquina de Finny.
+    bubble: RefCell<Option<(POINT, Sprite)>>,
+    /// La ventana que se ve, con Finny y su nube juntos para que OBS capture los dos. Deja pasar
+    /// el ratón: lo recibe `hwnd`, que está justo debajo y es casi invisible.
+    stage: Cell<HWND>,
     /// Hay una ventana abierta preguntando algo.
     asking: Cell<bool>,
     scale: usize,
@@ -104,6 +109,8 @@ struct App {
     clicks: Cell<Clicks>,
     /// Lo último que hizo por su cuenta.
     last_action: Cell<Option<Reaction>>,
+    /// El fotograma que se ve, ya ampliado.
+    shown: RefCell<Sprite>,
     /// Fotogramas vistos de la animación actual; sigue contando al repetirse.
     frame: Cell<usize>,
     sound: Cell<Sound>,
@@ -154,7 +161,8 @@ pub fn run(config: Config, root: &Path) -> std::result::Result<(), Box<dyn Error
             last_phrase: Cell::new(None),
             last_late: Cell::new(None),
             in_use_since: Cell::new(Instant::now()),
-            bubble: Cell::new(None),
+            bubble: RefCell::new(None),
+            stage: Cell::default(),
             asking: Cell::new(false),
             scale: config.scale,
             sleep_after: config.sleep_after(),
@@ -165,6 +173,7 @@ pub fn run(config: Config, root: &Path) -> std::result::Result<(), Box<dyn Error
             clicks: Cell::default(),
             last_action: Cell::new(None),
             frame: Cell::new(0),
+            shown: RefCell::new(Sprite::blank(0, 0)),
             sound: Cell::new(Sound::Silence),
             games: game::Detector::new(config.games),
             game_checks: Cell::new(0),
@@ -189,15 +198,20 @@ pub fn run(config: Config, root: &Path) -> std::result::Result<(), Box<dyn Error
             lpszClassName: CLASS,
             ..Default::default()
         };
-        if RegisterClassW(&class) == 0 {
+        let stage_class = WNDCLASSW {
+            lpfnWndProc: Some(stage_proc),
+            hInstance: instance,
+            lpszClassName: STAGE_CLASS,
+            ..Default::default()
+        };
+        if RegisterClassW(&class) == 0 || RegisterClassW(&stage_class) == 0 {
             return Err(windows::core::Error::from_thread().into());
         }
 
         let start = home(saved, width, height)?;
         let hwnd = CreateWindowExW(
-            // NOACTIVATE: nunca roba el foco ni sale en la barra de tareas. Sin TOOLWINDOW, que lo
-            // escondería de la lista de ventanas de OBS.
-            WS_EX_LAYERED | WS_EX_TOPMOST | WS_EX_NOACTIVATE,
+            // NOACTIVATE: nunca roba el foco. TOOLWINDOW: no sale en la barra de tareas ni en Alt+Tab.
+            WS_EX_LAYERED | WS_EX_TOPMOST | WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW,
             CLASS,
             w!("Finny"),
             WS_POPUP,
@@ -210,8 +224,24 @@ pub fn run(config: Config, root: &Path) -> std::result::Result<(), Box<dyn Error
             Some(instance),
             None,
         )?;
+        let stage = CreateWindowExW(
+            // TRANSPARENT: deja pasar el ratón. Sin TOOLWINDOW, que la escondería de OBS.
+            WS_EX_LAYERED | WS_EX_TRANSPARENT | WS_EX_TOPMOST | WS_EX_NOACTIVATE,
+            STAGE_CLASS,
+            w!("Finny"),
+            WS_POPUP,
+            0,
+            0,
+            0,
+            0,
+            Some(hwnd), // va siempre encima de ella y se cierra con ella
+            None,
+            Some(instance),
+            None,
+        )?;
         with_app(|app| {
             app.hwnd.set(hwnd);
+            app.stage.set(stage);
             app.gaming.set(game_in_front(app));
             show_frame(hwnd, app, 0);
             schedule_action(hwnd, app, state::next_wait(random()));
@@ -219,6 +249,7 @@ pub fn run(config: Config, root: &Path) -> std::result::Result<(), Box<dyn Error
             tray::set_icon(hwnd, app.character.borrow().icon, NIM_ADD);
         });
         let _ = ShowWindow(hwnd, SW_SHOWNOACTIVATE);
+        let _ = ShowWindow(stage, SW_SHOWNOACTIVATE);
         watch_sound(hwnd, config.music);
         // Windows avisa en este mismo hilo cada vez que otra ventana pasa delante.
         SetWinEventHook(
@@ -373,14 +404,20 @@ unsafe fn say(hwnd: HWND, app: &App, text: &str) {
         if app.gaming.get() || GetWindowRect(hwnd, &mut finny).is_err() {
             return;
         }
+        let corner = (finny.left, finny.top);
         // Pegada a la cabeza, no al hueco que deja el recuadro para saltar.
         let headroom = app.character.borrow().animation(State::Awake).headroom();
         finny.top += (headroom * app.scale) as i32;
         let area = monitor_area(MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST));
-        match bubble::show(finny, area, text, app.scale.clamp(2, 4)) {
-            Ok(bubble) => {
-                app.bubble.set(Some(bubble));
+        match bubble::compose(finny, area, text, bubble_scale(app)) {
+            Ok((place, cloud)) => {
+                let place = POINT {
+                    x: place.x - corner.0,
+                    y: place.y - corner.1,
+                };
+                app.bubble.replace(Some((place, cloud)));
                 SetTimer(Some(hwnd), TIMER_BUBBLE, 5000, None);
+                paint_stage(hwnd, app);
             }
             Err(error) => eprintln!("no se pudo saludar: {error}"),
         }
@@ -388,11 +425,46 @@ unsafe fn say(hwnd: HWND, app: &App, text: &str) {
 }
 
 unsafe fn hide_bubble(hwnd: HWND, app: &App) {
-    if let Some(bubble) = app.bubble.take() {
+    if app.bubble.take().is_some() {
         unsafe {
             let _ = KillTimer(Some(hwnd), TIMER_BUBBLE);
-            let _ = DestroyWindow(bubble);
+            paint_stage(hwnd, app);
         }
+    }
+}
+
+fn bubble_scale(app: &App) -> usize {
+    app.scale.clamp(2, 4)
+}
+
+/// Dibuja a Finny y su nube en la ventana que se ve.
+unsafe fn paint_stage(hwnd: HWND, app: &App) {
+    let mut finny = RECT::default();
+    if unsafe { GetWindowRect(hwnd, &mut finny) }.is_err() {
+        return;
+    }
+    let shown = app.shown.borrow();
+    let bubble = app.bubble.borrow();
+    // El hueco para la nube está siempre, a los cuatro lados: si la ventana cambiara de tamaño
+    // al hablar, Finny daría un salto en OBS.
+    let (mut wide, mut high) = bubble::usual_size(bubble_scale(app));
+    if let Some((_, cloud)) = &*bubble {
+        (wide, high) = (wide.max(cloud.width), high.max(cloud.height));
+    }
+    let (left, top) = (wide.saturating_sub(shown.width), high);
+    let mut stage = Sprite::blank(shown.width + 2 * left, shown.height + 2 * top);
+    stage.put(&shown, left, top);
+    if let Some((place, cloud)) = &*bubble {
+        let x = (left as i32 + place.x).clamp(0, (stage.width - cloud.width) as i32);
+        let y = (top as i32 + place.y).clamp(0, (stage.height - cloud.height) as i32);
+        stage.put(cloud, x as usize, y as usize);
+    }
+    let corner = POINT {
+        x: finny.left - left as i32,
+        y: finny.top - top as i32,
+    };
+    if let Err(error) = unsafe { draw(app.stage.get(), &stage, Some(corner), 255) } {
+        eprintln!("no se pudo dibujar: {error}");
     }
 }
 
@@ -559,9 +631,12 @@ unsafe fn monitor_area(monitor: HMONITOR) -> RECT {
     info.rcMonitor
 }
 
-unsafe fn move_to(hwnd: HWND, p: POINT) {
+unsafe fn move_to(hwnd: HWND, app: &App, p: POINT) {
     let flags = SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE;
-    let _ = unsafe { SetWindowPos(hwnd, None, p.x, p.y, 0, 0, flags) };
+    unsafe {
+        let _ = SetWindowPos(hwnd, None, p.x, p.y, 0, 0, flags);
+        paint_stage(hwnd, app);
+    }
 }
 
 unsafe fn go_home(hwnd: HWND, app: &App) -> Result<()> {
@@ -569,7 +644,7 @@ unsafe fn go_home(hwnd: HWND, app: &App) -> Result<()> {
         let mut rect = RECT::default();
         GetWindowRect(hwnd, &mut rect)?;
         let (width, height) = (rect.right - rect.left, rect.bottom - rect.top);
-        move_to(hwnd, home(app.saved.get(), width, height)?);
+        move_to(hwnd, app, home(app.saved.get(), width, height)?);
         Ok(())
     }
 }
@@ -581,7 +656,7 @@ unsafe fn drop_here(hwnd: HWND, app: &App) -> Result<()> {
         GetWindowRect(hwnd, &mut rect)?;
         let monitor = MonitorFromRect(&rect, MONITOR_DEFAULTTONEAREST);
         let p = position::clamp(rect, monitor_area(monitor));
-        move_to(hwnd, p);
+        move_to(hwnd, app, p);
         // Un clic sin arrastrar no debe fijar la posición.
         let (width, height) = (rect.right - rect.left, rect.bottom - rect.top);
         if p != home(app.saved.get(), width, height)? {
@@ -669,9 +744,13 @@ unsafe fn show_frame(hwnd: HWND, app: &App, mut index: usize) {
     }
     let frame = &animation.frames[index];
     unsafe {
-        if let Err(error) = draw(hwnd, &Sprite::scaled(&frame.pixels, frame.width, app.scale)) {
+        let sprite = Sprite::scaled(&frame.pixels, frame.width, app.scale);
+        // Con 0 no recibiría el ratón.
+        if let Err(error) = draw(hwnd, &sprite, None, 1) {
             eprintln!("no se pudo dibujar: {error}");
         }
+        app.shown.replace(sprite);
+        paint_stage(hwnd, app);
         // Algunos juegos también se ponen siempre encima, y a veces bastante después de abrirse:
         // vuelve a subir cada vez que se repite la animación.
         if index == 0 && app.gaming.get() {
@@ -865,14 +944,16 @@ unsafe fn idle_time() -> Duration {
     }
 }
 
-/// Pone `sprite` como contenido de una ventana transparente, con su mismo tamaño.
-pub unsafe fn draw(hwnd: HWND, sprite: &Sprite) -> Result<()> {
+/// Pone `sprite` como contenido de una ventana transparente, con su mismo tamaño, y si hay
+/// `corner` la lleva allí. `alpha` va de 0, invisible, a 255.
+unsafe fn draw(hwnd: HWND, sprite: &Sprite, corner: Option<POINT>, alpha: u8) -> Result<()> {
+    let corner = corner.as_ref().map(std::ptr::from_ref);
     unsafe {
         sprite.with_dc(|dc| {
             UpdateLayeredWindow(
                 hwnd,
                 None,
-                None,
+                corner,
                 Some(&SIZE {
                     cx: sprite.width as i32,
                     cy: sprite.height as i32,
@@ -882,7 +963,7 @@ pub unsafe fn draw(hwnd: HWND, sprite: &Sprite) -> Result<()> {
                 COLORREF(0),
                 Some(&BLENDFUNCTION {
                     BlendOp: AC_SRC_OVER as u8,
-                    SourceConstantAlpha: 255,
+                    SourceConstantAlpha: alpha,
                     AlphaFormat: AC_SRC_ALPHA as u8,
                     ..Default::default()
                 }),
@@ -898,6 +979,19 @@ fn with_app(f: impl FnOnce(&App)) {
             f(app)
         }
     });
+}
+
+/// La ventana que se ve no atiende nada; si le piden cerrarse, se cierra Finny.
+extern "system" fn stage_proc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
+    unsafe {
+        if msg == WM_CLOSE {
+            with_app(|app| {
+                let _ = PostMessageW(Some(app.hwnd.get()), WM_CLOSE, WPARAM(0), LPARAM(0));
+            });
+            return LRESULT(0);
+        }
+        DefWindowProcW(hwnd, msg, wparam, lparam)
+    }
 }
 
 extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
@@ -983,7 +1077,7 @@ extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM)
                         hide_bubble(hwnd, app); // no lo sigue
                         react(hwnd, app, Reaction::Dragged);
                     }
-                    move_to(hwnd, p);
+                    move_to(hwnd, app, p);
                 }
             }),
             WM_LBUTTONUP => with_app(|app| {
