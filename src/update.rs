@@ -192,10 +192,10 @@ fn sha256(data: &[u8]) -> windows::core::Result<String> {
 }
 
 /// Conexión de WinHTTP que se cierra sola.
-struct Handle(*mut c_void);
+pub struct Handle(pub *mut c_void);
 
 impl Handle {
-    fn new(handle: *mut c_void) -> windows::core::Result<Self> {
+    pub fn new(handle: *mut c_void) -> windows::core::Result<Self> {
         if handle.is_null() {
             return Err(windows::core::Error::from_thread());
         }
@@ -209,24 +209,43 @@ impl Drop for Handle {
     }
 }
 
-/// Descarga una dirección `https`. Windows comprueba el certificado y no acepta pasar a `http`.
-fn get(url: &str) -> Result<Vec<u8>, Box<dyn Error>> {
-    let address = url.strip_prefix("https://").ok_or("solo https")?;
-    let (host, path) = address.split_once('/').ok_or("dirección sin ruta")?;
+/// Una petición sin enviar. Se cierra en este orden.
+pub struct Connection {
+    pub request: Handle,
+    _server: Handle,
+    _session: Handle,
+}
+
+/// Prepara una petición segura a `host`.
+pub unsafe fn connect(host: &str, path: &str) -> windows::core::Result<Connection> {
     unsafe {
         let proxy = WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY;
         let session = Handle::new(WinHttpOpen(w!("Finny"), proxy, None, None, 0))?;
-        let server = HSTRING::from(host);
-        let connection = Handle::new(WinHttpConnect(session.0, &server, 443, 0))?;
+        let server = Handle::new(WinHttpConnect(session.0, &HSTRING::from(host), 443, 0))?;
         let request = Handle::new(WinHttpOpenRequest(
-            connection.0,
+            server.0,
             w!("GET"),
-            &HSTRING::from(format!("/{path}")),
+            &HSTRING::from(path),
             None,
             None,
             null(),
             WINHTTP_FLAG_SECURE,
         ))?;
+        Ok(Connection {
+            request,
+            _server: server,
+            _session: session,
+        })
+    }
+}
+
+/// Descarga una dirección `https`. Windows comprueba el certificado y no acepta pasar a `http`.
+fn get(url: &str) -> Result<Vec<u8>, Box<dyn Error>> {
+    let address = url.strip_prefix("https://").ok_or("solo https")?;
+    let (host, path) = address.split_once('/').ok_or("dirección sin ruta")?;
+    unsafe {
+        let connection = connect(host, &format!("/{path}"))?;
+        let request = &connection.request;
         WinHttpSendRequest(request.0, None, None, 0, 0, 0)?;
         WinHttpReceiveResponse(request.0, null_mut())?;
 

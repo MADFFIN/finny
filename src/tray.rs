@@ -35,6 +35,7 @@ pub unsafe fn remove(hwnd: HWND) {
 pub enum Choice {
     Character,
     Name,
+    Twitch,
     Autostart,
     Updates,
     Exit,
@@ -42,6 +43,8 @@ pub enum Choice {
 
 /// Lo que está activado en el menú.
 pub struct Options {
+    /// Está leyendo un chat.
+    pub twitch: bool,
     pub autostart: bool,
     /// `None` si esta copia no se actualiza sola: no sale en el menú.
     pub updates: Option<bool>,
@@ -54,6 +57,7 @@ pub unsafe fn show_menu(hwnd: HWND, options: Options) -> Result<Option<Choice>> 
         let check = |on| MF_STRING | if on { MF_CHECKED } else { MF_UNCHECKED };
         AppendMenuW(menu, MF_STRING, 1, w!("Elegir mascota…"))?;
         AppendMenuW(menu, MF_STRING, 2, w!("Cambiar nombre…"))?;
+        AppendMenuW(menu, check(options.twitch), 6, w!("Chat de Twitch…"))?;
         AppendMenuW(menu, MF_SEPARATOR, 0, None)?;
         let autostart = check(options.autostart);
         AppendMenuW(menu, autostart, 3, w!("Arrancar con Windows"))?;
@@ -75,6 +79,7 @@ pub unsafe fn show_menu(hwnd: HWND, options: Options) -> Result<Option<Choice>> 
             3 => Some(Choice::Autostart),
             4 => Some(Choice::Updates),
             5 => Some(Choice::Exit),
+            6 => Some(Choice::Twitch),
             _ => None,
         })
     }

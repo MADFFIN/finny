@@ -15,6 +15,7 @@ mod registry;
 mod sprite;
 mod state;
 mod tray;
+mod twitch;
 mod update;
 mod window;
 

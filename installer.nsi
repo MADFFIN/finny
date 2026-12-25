@@ -108,6 +108,7 @@ Section Uninstall
   Delete "$INSTDIR\name.txt"
   Delete "$INSTDIR\character.txt"
   Delete "$INSTDIR\position.txt"
+  Delete "$INSTDIR\twitch.txt"
   Delete "$INSTDIR\phrases_off.txt" ; de la 0.2.0
   Delete "$INSTDIR\updates_off.txt"
   Delete "$INSTDIR\update.txt"

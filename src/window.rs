@@ -8,7 +8,7 @@ use crate::{
     position, show_error,
     sprite::Sprite,
     state::{self, Clicks, Reaction, Sound, State, Step},
-    tray,
+    tray, twitch,
     update::Updater,
 };
 use std::{
@@ -49,10 +49,18 @@ const TIMER_BUBBLE: usize = 4;
 /// Toca hacer algo por su cuenta.
 const TIMER_ACTION: usize = 5;
 
+/// Deja de bailar porque se lo pidieron en el chat.
+const TIMER_DANCE: usize = 6;
+const DANCE_MS: u32 = 8000;
+/// Lo mínimo entre dos comandos del chat, para que uno muy rápido no lo vuelva loco.
+const REQUEST_GAP: Duration = Duration::from_secs(5);
+
 /// Llega del hilo multimedia cuando cambia lo que suena (`wparam` es un `Sound`).
 const WM_SOUND: u32 = WM_APP + 2;
 /// Hay una versión nueva descargada y comprobada.
 const WM_UPDATE: u32 = WM_APP + 3;
+/// Llega del hilo del chat: `wparam` es un aviso de `twitch::watch`.
+const WM_CHAT: u32 = WM_APP + 4;
 
 struct App {
     character: RefCell<Character>,
@@ -63,6 +71,14 @@ struct App {
     /// Si existe, el usuario ha apagado las actualizaciones.
     updates_off: PathBuf,
     updater: Option<Updater>,
+    /// Canal de Twitch cuyo chat lee. Si no existe, no se conecta.
+    twitch_file: PathBuf,
+    twitch: RefCell<Option<twitch::Reader>>,
+    /// El usuario acaba de poner el canal: hay que decirle que ya funciona.
+    greet_chat: Cell<bool>,
+    last_request: Cell<Option<Instant>>,
+    /// Baila porque se lo han pedido, aunque no suene nada.
+    dance: Cell<bool>,
     /// Una actualización espera a que no moleste.
     update_ready: Cell<bool>,
     last_phrase: Cell<Option<Instant>>,
@@ -125,6 +141,11 @@ pub fn run(config: Config, root: &Path) -> std::result::Result<(), Box<dyn Error
             name_file: root.join("name.txt"),
             updater: Updater::new(root, &root.join("updates_off.txt")),
             updates_off: root.join("updates_off.txt"),
+            twitch_file: root.join("twitch.txt"),
+            twitch: RefCell::new(None),
+            greet_chat: Cell::new(false),
+            last_request: Cell::new(None),
+            dance: Cell::new(false),
             update_ready: Cell::new(false),
             last_phrase: Cell::new(None),
             last_late: Cell::new(None),
@@ -170,8 +191,9 @@ pub fn run(config: Config, root: &Path) -> std::result::Result<(), Box<dyn Error
 
         let start = home(saved, width, height)?;
         let hwnd = CreateWindowExW(
-            // NOACTIVATE: nunca roba el foco. TOOLWINDOW: no sale en la barra de tareas ni en Alt+Tab.
-            WS_EX_LAYERED | WS_EX_TOPMOST | WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW,
+            // NOACTIVATE: nunca roba el foco ni sale en la barra de tareas. Sin TOOLWINDOW, que lo
+            // escondería de la lista de ventanas de OBS.
+            WS_EX_LAYERED | WS_EX_TOPMOST | WS_EX_NOACTIVATE,
             w!("Finny"),
             w!("Finny"),
             WS_POPUP,
@@ -205,6 +227,7 @@ pub fn run(config: Config, root: &Path) -> std::result::Result<(), Box<dyn Error
             WINEVENT_OUTOFCONTEXT,
         );
         with_app(|app| {
+            read_chat(hwnd, app);
             let updated = app.updater.as_ref().is_some_and(|updater| {
                 let hwnd = hwnd.0 as usize;
                 updater.watch(move || {
@@ -409,6 +432,7 @@ unsafe fn open_menu(hwnd: HWND, app: &App) {
         }
         let autostart = autostart::is_enabled();
         let options = tray::Options {
+            twitch: app.twitch.borrow().is_some(),
             autostart,
             updates: app.updater.as_ref().map(|_| !app.updates_off.exists()),
         };
@@ -423,6 +447,7 @@ unsafe fn open_menu(hwnd: HWND, app: &App) {
                     greet(hwnd, app);
                 }
             }
+            Ok(Some(tray::Choice::Twitch)) => choose_channel(hwnd, app),
             Ok(Some(tray::Choice::Autostart)) => {
                 if let Err(error) = autostart::set(!autostart) {
                     show_error(&format!("No puedo cambiar el arranque: {error}"));
@@ -433,6 +458,73 @@ unsafe fn open_menu(hwnd: HWND, app: &App) {
                 let _ = DestroyWindow(hwnd);
             }
             Ok(None) | Err(_) => {}
+        }
+    }
+}
+
+/// Pregunta el canal y empieza a leerlo; vacío, deja de leer.
+unsafe fn choose_channel(hwnd: HWND, app: &App) {
+    let current = fs::read_to_string(&app.twitch_file).unwrap_or_default();
+    let Some(text) = ask(app, || unsafe {
+        dialogs::ask_channel(hwnd, current.trim())
+    }) else {
+        return;
+    };
+    let channel = twitch::channel(&text);
+    if channel.is_none() && !text.is_empty() {
+        show_error("Eso no parece un canal de Twitch. Escribe solo su nombre.");
+        return;
+    }
+    let saved = match &channel {
+        Some(channel) => fs::write(&app.twitch_file, channel),
+        None if app.twitch_file.exists() => fs::remove_file(&app.twitch_file),
+        None => Ok(()),
+    };
+    if let Err(error) = saved {
+        show_error(&format!("No puedo recordar el canal: {error}"));
+        return;
+    }
+    app.greet_chat.set(channel.is_some());
+    read_chat(hwnd, app);
+}
+
+/// Se conecta al chat del canal guardado, si hay uno, y deja el que leía.
+fn read_chat(hwnd: HWND, app: &App) {
+    let text = fs::read_to_string(&app.twitch_file).unwrap_or_default();
+    let hwnd = hwnd.0 as usize;
+    let reader = twitch::channel(&text).map(|channel| {
+        twitch::watch(channel, move |notice| {
+            let hwnd = HWND(hwnd as *mut _);
+            let _ = unsafe { PostMessageW(Some(hwnd), WM_CHAT, WPARAM(notice), LPARAM(0)) };
+        })
+    });
+    app.twitch.replace(reader);
+}
+
+/// Hace lo que le piden en el chat, si no está ocupado con otra cosa.
+unsafe fn obey(hwnd: HWND, app: &App, request: twitch::Request) {
+    let recent = |last: Instant| last.elapsed() < REQUEST_GAP;
+    let busy = app.reaction.get().is_some()
+        || app.step.get().is_some()
+        || app.dance.get()
+        || app.grab.get().is_some();
+    if busy || app.last_request.get().is_some_and(recent) {
+        return;
+    }
+    app.last_request.set(Some(Instant::now()));
+    unsafe {
+        match request {
+            twitch::Request::Dance => {
+                app.dance.set(true);
+                SetTimer(Some(hwnd), TIMER_DANCE, DANCE_MS, None);
+                update_state(hwnd, app);
+            }
+            twitch::Request::Do(reaction) => {
+                react(hwnd, app, reaction);
+                if reaction == Reaction::Waving {
+                    say(hwnd, app, "¡Hola, chat!");
+                }
+            }
         }
     }
 }
@@ -717,7 +809,12 @@ extern "system" fn on_foreground(
 unsafe fn update_state(hwnd: HWND, app: &App) {
     unsafe {
         let idle = idle_time();
-        let state = state::decide(app.gaming.get(), app.sound.get(), idle, app.sleep_after);
+        let sound = if app.dance.get() {
+            Sound::Music
+        } else {
+            app.sound.get()
+        };
+        let state = state::decide(app.gaming.get(), sound, idle, app.sleep_after);
         let before = app.state.replace(state);
         if state != before {
             schedule_action(hwnd, app, state::next_wait(random()));
@@ -821,6 +918,11 @@ extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM)
                 }
                 TIMER_BUBBLE => hide_bubble(hwnd, app),
                 TIMER_ACTION => act(hwnd, app),
+                TIMER_DANCE => {
+                    let _ = KillTimer(Some(hwnd), TIMER_DANCE);
+                    app.dance.set(false);
+                    update_state(hwnd, app);
+                }
                 _ => {}
             }),
             WM_SOUND => with_app(|app| {
@@ -834,6 +936,13 @@ extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM)
             WM_UPDATE => with_app(|app| {
                 app.update_ready.set(true);
                 try_update(app);
+            }),
+            WM_CHAT => with_app(|app| {
+                if let Some(request) = twitch::requested(wparam.0) {
+                    obey(hwnd, app, request);
+                } else if wparam.0 == twitch::JOINED && app.greet_chat.take() {
+                    say(hwnd, app, "¡Ya leo tu chat!");
+                }
             }),
             // Con el PC suspendido no se está usando.
             WM_POWERBROADCAST if wparam.0 as u32 == PBT_APMRESUMEAUTOMATIC => {

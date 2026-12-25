@@ -34,7 +34,11 @@ const TILE_HEIGHT: i32 = 156;
 const GAP: i32 = 8;
 const MARGIN: i32 = 16;
 
-struct Name {
+struct Field<'a> {
+    question: &'a str,
+    button: &'a str,
+    /// Letras que caben.
+    limit: usize,
     text: RefCell<String>,
     font: Cell<HFONT>,
 }
@@ -50,11 +54,31 @@ struct Picker<'a> {
 
 /// Pregunta el nombre. Devuelve `None` si se cierra sin contestar.
 pub unsafe fn ask_name(owner: HWND, current: &str) -> Option<String> {
-    let state = Name {
+    let question = "¿Cómo quieres que te llame?";
+    unsafe { ask_text(owner, question, "Continuar", MAX_NAME, current) }
+}
+
+/// Pregunta el canal de Twitch. Devuelve `None` si se cierra sin contestar.
+pub unsafe fn ask_channel(owner: HWND, current: &str) -> Option<String> {
+    let question = "Tu canal de Twitch (vacío para no leer el chat):";
+    unsafe { ask_text(owner, question, "Guardar", 80, current) }
+}
+
+unsafe fn ask_text(
+    owner: HWND,
+    question: &str,
+    button: &str,
+    limit: usize,
+    current: &str,
+) -> Option<String> {
+    let state = Field {
+        question,
+        button,
+        limit,
         text: RefCell::new(current.into()),
         font: Cell::default(),
     };
-    let accepted = unsafe { run(owner, &state, Some(name_proc)) } > 0;
+    let accepted = unsafe { run(owner, &state, Some(field_proc)) } > 0;
     let _ = unsafe { DeleteObject(state.font.get().into()) };
     accepted.then(|| state.text.take())
 }
@@ -197,12 +221,17 @@ unsafe fn add(
 
 const BUTTON: WINDOW_STYLE = WINDOW_STYLE(WS_TABSTOP.0 | BS_OWNERDRAW as u32);
 
-unsafe extern "system" fn name_proc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM) -> isize {
+unsafe extern "system" fn field_proc(
+    hwnd: HWND,
+    msg: u32,
+    wparam: WPARAM,
+    lparam: LPARAM,
+) -> isize {
     unsafe {
         if msg == WM_INITDIALOG {
             SetWindowLongPtrW(hwnd, GWLP_USERDATA, lparam.0);
         }
-        let Some(state) = (GetWindowLongPtrW(hwnd, GWLP_USERDATA) as *const Name).as_ref() else {
+        let Some(state) = (GetWindowLongPtrW(hwnd, GWLP_USERDATA) as *const Field).as_ref() else {
             return 0;
         };
         match msg {
@@ -210,11 +239,10 @@ unsafe extern "system" fn name_proc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam
                 let build = || -> Result<()> {
                     let font = set_up(hwnd, w!("Finny"), 340, 136)?;
                     state.font.set(font);
-                    let question = "¿Cómo quieres que te llame?";
                     add(
                         hwnd,
                         w!("STATIC"),
-                        question,
+                        state.question,
                         Default::default(),
                         [16, 16, 308, 24],
                         0,
@@ -231,12 +259,12 @@ unsafe extern "system" fn name_proc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam
                         NAME_FIELD,
                         font,
                     )?;
-                    SendMessageW(field, EM_LIMITTEXT, Some(WPARAM(MAX_NAME)), None);
+                    SendMessageW(field, EM_LIMITTEXT, Some(WPARAM(state.limit)), None);
                     SendMessageW(field, EM_SETSEL, Some(WPARAM(0)), Some(LPARAM(-1)));
                     add(
                         hwnd,
                         w!("BUTTON"),
-                        "Continuar",
+                        state.button,
                         BUTTON,
                         [214, 88, 110, 32],
                         IDOK.0,
@@ -253,7 +281,7 @@ unsafe extern "system" fn name_proc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam
                 0
             }
             WM_COMMAND if wparam.0 as i32 == IDOK.0 => {
-                let mut text = [0; MAX_NAME + 1];
+                let mut text = vec![0; state.limit + 1];
                 let field = GetDlgItem(Some(hwnd), NAME_FIELD).unwrap_or_default();
                 let length = GetWindowTextW(field, &mut text) as usize;
                 state
@@ -268,7 +296,7 @@ unsafe extern "system" fn name_proc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam
                 if item.itemState.0 & ODS_FOCUS.0 != 0 {
                     frame(item.hDC, item.rcItem, TEXT, scaled(hwnd, 2));
                 }
-                label(item.hDC, item.rcItem, "Continuar");
+                label(item.hDC, item.rcItem, state.button);
                 1
             }
             _ => common(hwnd, msg, wparam),

@@ -19,11 +19,27 @@ Se actualiza solo y conserva tu mascota y tus ajustes. Si tienes la 0.1.0, insta
 - **Arrastrar:** la cambia de sitio.
 - **Icono junto al reloj:** elegir mascota, cambiar tu nombre, arrancar con Windows, actualizar automáticamente o salir.
 
+## Para streamers
+
+En el icono junto al reloj, elige **Chat de Twitch…** y escribe tu canal. No hace falta iniciar sesión. Tu chat podrá usar:
+
+| Comando | Qué hace Finny |
+|---|---|
+| `!baila` | Baila unos segundos |
+| `!saluda` | Saluda |
+| `!salta` | Da un salto |
+| `!come` | Come algo |
+| `!estirate` | Se estira |
+
+Espera unos segundos entre un comando y otro, y no hace caso si está ocupado. Para que lo vean tus espectadores, añádelo en OBS con **Captura de ventana**, elige Finny y el método **Windows 10**. Las nubes con texto no salen en esa captura.
+
 ## Privacidad
 
 No captura la pantalla y no graba audio. Solo mira qué programa tienes delante, qué se está reproduciendo según Windows y cuánto llevas sin tocar el PC. Todo se queda en tu PC.
 
-Solo se conecta a internet para buscar versiones nuevas en esta página de GitHub, una vez al día. No envía tu nombre ni lo que haces; GitHub ve tu dirección IP, como al visitar cualquier web. Puedes apagarlo en el icono junto al reloj, con **Actualizar automáticamente**.
+Si no activas el chat de Twitch, solo se conecta a internet para buscar versiones nuevas en esta página de GitHub, una vez al día. No envía tu nombre ni lo que haces; GitHub ve tu dirección IP, como al visitar cualquier web. Puedes apagarlo en el icono junto al reloj, con **Actualizar automáticamente**.
+
+Con el chat de Twitch activado, se conecta también a Twitch para leer los mensajes públicos de tu canal, como un espectador sin cuenta. No escribe en el chat, no guarda los mensajes ni enseña lo que dice la gente.
 
 ## Compilar
 
