@@ -45,7 +45,7 @@ Una mascota de escritorio en pixel art que reacciona a lo que pasa en el PC. El 
 - **Fotogramas:** 56×68, con 8 filas libres por arriba para saltar. En memoria van sin ampliar; se amplían al dibujarlos.
 - **Personajes:** una carpeta por personaje en `characters/`, con sus PNG, su `icon.png` y un `character.toml` con el nombre que sale en el selector. `build.rs` los mete en el `.exe`: quien recibe Finny no tiene los PNG sueltos ni puede cambiarlos. Para añadir uno basta con copiar su carpeta y compilar, sin tocar código. Si el elegido falla al arrancar, sale el panda.
 - **Dibujos:** los genera `py tools/draw/generate.py`, sin dependencias. Retoca los scripts y no los PNG, porque al generar se sobrescriben.
-- **Distribución:** `dist.ps1` compila, copia todo a `dist/` y crea `Finny.zip` para compartir, sin nombre ni ajustes personales, y `Finny-Setup.exe` con NSIS (`installer.nsi`). Se instala en `%LOCALAPPDATA%\Programs\Finny`, solo para el usuario, y se publica en Releases de `MADFFIN/finny-descargas`, que es público; este repositorio es privado. `build.rs` mete también en el `.exe` el icono `finny.ico`, que dibuja `tools/draw/app_icon.py`. El `.exe` incluye el runtime de C++. Al actualizar conserva `finny.toml` y lo que recuerda Finny.
+- **Distribución:** `dist.ps1` compila, copia todo a `dist/` y crea `Finny.zip` para compartir, sin nombre ni ajustes personales, y `Finny-Setup.exe` con NSIS (`installer.nsi`). Se instala en `%LOCALAPPDATA%\Programs\Finny`, solo para el usuario, y se publica en Releases de este repositorio. `build.rs` mete también en el `.exe` el icono `finny.ico`, que dibuja `tools/draw/app_icon.py`. El `.exe` incluye el runtime de C++. Al actualizar conserva `finny.toml` y lo que recuerda Finny.
 
 ## Regla de la música
 
