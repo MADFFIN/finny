@@ -31,8 +31,12 @@ use windows::{
         UI::Shell::{NIM_ADD, NIM_MODIFY},
         UI::WindowsAndMessaging::*,
     },
-    core::{Result, w},
+    core::{PCWSTR, Result, w},
 };
+
+/// Clase de la ventana; `installer.nsi` la busca para cerrar Finny. Lleva «Chrome» porque así
+/// OBS, en automático, la captura con el método que respeta la transparencia.
+const CLASS: PCWSTR = w!("FinnyChrome");
 
 /// Pasa al siguiente fotograma.
 const TIMER_FRAME: usize = 1;
@@ -182,7 +186,7 @@ pub fn run(config: Config, root: &Path) -> std::result::Result<(), Box<dyn Error
             lpfnWndProc: Some(wndproc),
             hInstance: instance,
             hCursor: LoadCursorW(None, IDC_ARROW)?,
-            lpszClassName: w!("Finny"),
+            lpszClassName: CLASS,
             ..Default::default()
         };
         if RegisterClassW(&class) == 0 {
@@ -194,7 +198,7 @@ pub fn run(config: Config, root: &Path) -> std::result::Result<(), Box<dyn Error
             // NOACTIVATE: nunca roba el foco ni sale en la barra de tareas. Sin TOOLWINDOW, que lo
             // escondería de la lista de ventanas de OBS.
             WS_EX_LAYERED | WS_EX_TOPMOST | WS_EX_NOACTIVATE,
-            w!("Finny"),
+            CLASS,
             w!("Finny"),
             WS_POPUP,
             start.x,

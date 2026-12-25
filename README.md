@@ -31,7 +31,7 @@ En el icono junto al reloj, elige **Chat de Twitch…** y escribe tu canal. No h
 | `!come` | Come algo |
 | `!estirate` | Se estira |
 
-Espera unos segundos entre un comando y otro, y no hace caso si está ocupado. Para que lo vean tus espectadores, añádelo en OBS con **Captura de ventana**, elige Finny y el método **Windows 10**. Las nubes con texto no salen en esa captura.
+Espera unos segundos entre un comando y otro, y no hace caso si está ocupado. Para que lo vean tus espectadores, añádelo en OBS con **Captura de ventana** y elige Finny. Las nubes con texto no salen en esa captura.
 
 ## Privacidad
 

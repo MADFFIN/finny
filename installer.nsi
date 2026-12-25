@@ -37,7 +37,10 @@ VIAddVersionKey "FileVersion" "${VERSION}"
 
 ; Cierra Finny si está abierto, como desde la bandeja, y espera a que Windows suelte el archivo.
 !macro CLOSE_FINNY
-  FindWindow $0 "Finny" "Finny"
+  FindWindow $0 "FinnyChrome" "Finny"
+  ${If} $0 = 0
+    FindWindow $0 "Finny" "Finny" ; hasta la 0.5.0
+  ${EndIf}
   ${If} $0 <> 0
     SendMessage $0 ${WM_CLOSE} 0 0 /TIMEOUT=3000
   ${EndIf}
