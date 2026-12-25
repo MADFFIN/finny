@@ -207,6 +207,9 @@ unsafe fn welcome(hwnd: HWND, app: &App) {
         if !app.name_file.exists() {
             say(hwnd, app, "¡Hola! Soy Finny");
             let name = ask(app, || dialogs::ask_name(hwnd, "")).unwrap_or_default();
+            if !IsWindow(Some(hwnd)).as_bool() {
+                return; // se ha cerrado Finny, no la pregunta: que la repita la próxima vez
+            }
             // Cerrar la ventana también es una respuesta: no se vuelve a preguntar.
             save_name(app, &name);
             let heading = if name.is_empty() {

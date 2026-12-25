@@ -1,0 +1,88 @@
+﻿; Instalador de Finny. Lo crea `dist.ps1`, que le pasa la versión.
+; Instala solo para este usuario: no pide administrador, y Finny puede guardar sus ajustes junto al .exe.
+Unicode true
+!include MUI2.nsh
+!include FileFunc.nsh
+
+!define UNINSTALL "Software\Microsoft\Windows\CurrentVersion\Uninstall\Finny"
+!define RUN "Software\Microsoft\Windows\CurrentVersion\Run"
+
+Name "Finny"
+OutFile "Finny-Setup.exe"
+InstallDir "$LOCALAPPDATA\Programs\Finny"
+InstallDirRegKey HKCU "${UNINSTALL}" "InstallLocation"
+RequestExecutionLevel user
+SetCompressor /SOLID lzma
+ManifestDPIAware true
+
+VIProductVersion "${VERSION}.0"
+VIAddVersionKey "ProductName" "Finny"
+VIAddVersionKey "FileDescription" "Instalador de Finny"
+VIAddVersionKey "CompanyName" "M4DFFIN"
+VIAddVersionKey "LegalCopyright" "M4DFFIN"
+VIAddVersionKey "FileVersion" "${VERSION}"
+
+!define MUI_ICON "finny.ico"
+!define MUI_UNICON "finny.ico"
+!define MUI_WELCOMEFINISHPAGE_BITMAP "installer.bmp"
+!define MUI_FINISHPAGE_TITLE "Finny está listo"
+!define MUI_FINISHPAGE_TEXT "Lo encontrarás en el menú Inicio. Para cambiar de mascota o que arranque con Windows, usa su icono junto al reloj."
+!define MUI_FINISHPAGE_RUN "$INSTDIR\finny.exe"
+!define MUI_FINISHPAGE_RUN_TEXT "Abrir Finny"
+!insertmacro MUI_PAGE_INSTFILES
+!insertmacro MUI_PAGE_FINISH
+!insertmacro MUI_UNPAGE_CONFIRM
+!insertmacro MUI_UNPAGE_INSTFILES
+!insertmacro MUI_LANGUAGE "Spanish"
+
+; Cierra Finny si está abierto, como desde la bandeja, y espera a que Windows suelte el archivo.
+!macro CLOSE_FINNY
+  FindWindow $0 "Finny" "Finny"
+  ${If} $0 <> 0
+    SendMessage $0 ${WM_CLOSE} 0 0 /TIMEOUT=3000
+    Sleep 700
+  ${EndIf}
+!macroend
+
+Section
+  !insertmacro CLOSE_FINNY
+  SetOutPath "$INSTDIR"
+  File "target\release\finny.exe"
+  ; Al actualizar se conservan los ajustes.
+  SetOverwrite off
+  File "finny.toml"
+  SetOverwrite on
+  WriteUninstaller "$INSTDIR\uninstall.exe"
+  CreateShortcut "$SMPROGRAMS\Finny.lnk" "$INSTDIR\finny.exe"
+
+  WriteRegStr HKCU "${UNINSTALL}" "DisplayName" "Finny"
+  WriteRegStr HKCU "${UNINSTALL}" "DisplayVersion" "${VERSION}"
+  WriteRegStr HKCU "${UNINSTALL}" "Publisher" "M4DFFIN"
+  WriteRegStr HKCU "${UNINSTALL}" "DisplayIcon" "$INSTDIR\finny.exe"
+  WriteRegStr HKCU "${UNINSTALL}" "InstallLocation" "$INSTDIR"
+  WriteRegStr HKCU "${UNINSTALL}" "UninstallString" '"$INSTDIR\uninstall.exe"'
+  WriteRegStr HKCU "${UNINSTALL}" "QuietUninstallString" '"$INSTDIR\uninstall.exe" /S'
+  WriteRegDWORD HKCU "${UNINSTALL}" "NoModify" 1
+  WriteRegDWORD HKCU "${UNINSTALL}" "NoRepair" 1
+  ${GetSize} "$INSTDIR" "/S=0K" $0 $1 $2
+  WriteRegDWORD HKCU "${UNINSTALL}" "EstimatedSize" $0
+SectionEnd
+
+Section Uninstall
+  !insertmacro CLOSE_FINNY
+  ; Solo lo que es de Finny: si alguien guardó algo más en la carpeta, se queda.
+  Delete "$INSTDIR\finny.exe"
+  Delete "$INSTDIR\finny.toml"
+  Delete "$INSTDIR\name.txt"
+  Delete "$INSTDIR\character.txt"
+  Delete "$INSTDIR\position.txt"
+  Delete "$INSTDIR\uninstall.exe"
+  RMDir "$INSTDIR"
+  Delete "$SMPROGRAMS\Finny.lnk"
+  ; El arranque con Windows, solo si es el de esta copia.
+  ReadRegStr $0 HKCU "${RUN}" "Finny"
+  ${If} $0 == '"$INSTDIR\finny.exe"'
+    DeleteRegValue HKCU "${RUN}" "Finny"
+  ${EndIf}
+  DeleteRegKey HKCU "${UNINSTALL}"
+SectionEnd

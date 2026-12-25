@@ -1,4 +1,4 @@
-"""El icono de la aplicación: la cabeza del panda sobre un fondo violeta, en `finny.ico`."""
+"""El icono de la aplicación, la cabeza del panda sobre un fondo violeta, en `finny.ico`, y el dibujo del instalador."""
 import os,struct
 import panda
 from base import C
@@ -40,7 +40,16 @@ def bitmap(px,n):
     rows=b''.join(bytes((b,g,r,a)) for y in reversed(range(n)) for r,g,b,a in px[y*n:(y+1)*n])
     mask=bytes((n+31)//32*4*n)
     return struct.pack('<IiiHHIIiiII',40,n,n*2,1,32,0,len(rows)+len(mask),0,0,0,0)+rows+mask
+def side():
+    """Lateral del instalador, de 164×314: el panda contento, a doble tamaño."""
+    w,h=164,314;px=[[tuple(round(a+(b-a)*(y//8*8)/h) for a,b in zip(TOP,EDGE)) for x in range(w)] for y in range(h)]
+    for (x,y),k in panda.reactions(panda.react,panda.lying)[0][2].g.items():
+        for a in(0,1):
+            for b in(0,1): px[150+y*2+b][26+x*2+a]=k[:3]
+    rows=b''.join(b''.join(bytes(p[::-1]) for p in r) for r in reversed(px))  # 164×3 ya es múltiplo de 4
+    return b'BM'+struct.pack('<IHHIIiiHHIIiiII',54+len(rows),0,0,54,40,w,h,1,24,0,len(rows),0,0,0,0)+rows
 if __name__=='__main__':
+    with open(os.path.join(os.path.dirname(__file__),'../../installer.bmp'),'wb') as f: f.write(side())
     g=art();sizes=(16,20,24,32,40,48,64,96,256);images=[bitmap(resize(g,n),n) for n in sizes]
     data=struct.pack('<HHH',0,1,len(sizes));offset=6+16*len(sizes)
     for n,image in zip(sizes,images): data+=struct.pack('<BBBBHHII',n%256,n%256,0,0,1,32,len(image),offset);offset+=len(image)
