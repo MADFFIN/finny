@@ -34,9 +34,10 @@ title_words = [
 # Si el título contiene algo de esto, no es música. Manda sobre las dos listas anteriores.
 not_music_words = ["reaction", "reacción", "reacciona", "tutorial"]
 
-# Los juegos se reconocen solos: por la lista de juegos de Windows, por la carpeta de su
-# tienda (Steam, Epic, Riot...) o por ocupar toda la pantalla sin ser un navegador, un
-# reproductor o algo parecido. Esto es solo para corregirlo.
+# Los juegos se reconocen solos, estén en el disco que estén: por los archivos que llevan al
+# lado, por la carpeta de su tienda (Steam, Epic, Riot...), por la lista de juegos de Windows
+# o por ocupar toda la pantalla sin ser un navegador, un reproductor o algo parecido. Esto es
+# solo para corregirlo.
 # Para ver el nombre de cada programa: cargo run -- --diagnose
 [games]
 

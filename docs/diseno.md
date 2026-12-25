@@ -72,7 +72,7 @@ Windows avisa cuando cambia la ventana que está delante (`SetWinEventHook`). So
 
 1. Está en `apps`, de los ajustes: es un juego. Por defecto, `java.exe` y `javaw.exe` por Minecraft.
 2. Está en `not_games`, es un navegador instalado (`StartMenuInternet` en el registro) o está en `NOT_GAMES`: no lo es.
-3. Es un juego si ocupa todo el monitor sin barra de título, si está en la carpeta de una tienda (Steam, Epic, Riot...) o si Windows lo tiene en su lista de juegos (`HKCU\System\GameConfigStore`).
+3. Es un juego si ocupa todo el monitor sin barra de título, si está en la carpeta de una tienda (Steam, Epic, Riot...), si lleva las marcas de un juego (el nombre `...-Shipping.exe` de Unreal, o los archivos de Unity, Steam o Epic en su carpeta), si es uno de los pocos que se conocen por su nombre o si Windows lo tiene en su lista de juegos (`HKCU\System\GameConfigStore`).
 
 Se vuelve a mirar a los 2, 6, 15 y 30 segundos, hasta que resulta ser un juego: algunos tardan en ocupar la pantalla. Al salir, Finny espera 2 segundos antes de soltar el mando.
 

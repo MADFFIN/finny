@@ -1,5 +1,6 @@
 use crate::registry;
 use serde::Deserialize;
+use std::path::Path;
 use windows::{
     Win32::{
         Foundation::{CloseHandle, HWND, RECT},
@@ -65,6 +66,18 @@ const GAME_FOLDERS: &[&str] = &[
     r"\roblox\versions\",
     r"\fivem\",
 ];
+
+/// Archivos que solo llevan los juegos, junto al ejecutable.
+const GAME_FILES: &[&str] = &[
+    "UnityPlayer.dll",
+    "steam_api64.dll",
+    "steam_api.dll",
+    r"bin\steam_api64.dll",
+    r"bin\steam_api.dll",
+];
+
+/// Juegos que no llevan nada que los distinga.
+const GAMES: &[&str] = &["League of Legends", "GTA5", "GTA5_Enhanced"];
 
 /// Nunca son juegos, aunque ocupen toda la pantalla, estén en esas carpetas o Windows lo crea.
 /// Los navegadores instalados se añaden solos.
@@ -136,6 +149,7 @@ const NOT_GAMES: &[&str] = &[
     // Programas que se instalan como si fueran juegos
     "RobloxStudioBeta",
     "UnrealEditor",
+    "Unity",
     "wallpaper32",
     "wallpaper64",
     "ui32",
@@ -183,6 +197,9 @@ impl Detector {
         }
         window.fullscreen
             || GAME_FOLDERS.iter().any(|dir| window.folder.contains(dir))
+            || app.ends_with("-shipping") // así acaban los juegos hechos con Unreal
+            || GAMES.iter().any(|name| bare(name) == app)
+            || (!window.folder.is_empty() && has_game_files(&window.folder))
             || (!app.is_empty() && known(&app))
     }
 }
@@ -190,6 +207,15 @@ impl Detector {
 fn bare(name: &str) -> String {
     let name = name.trim().to_lowercase();
     name.strip_suffix(".exe").unwrap_or(&name).to_string()
+}
+
+/// Busca lo que dejan Unity, Steam y Epic junto al juego. Vale en cualquier carpeta y disco, y
+/// solo mira la del programa que está delante.
+fn has_game_files(folder: &str) -> bool {
+    let folder = Path::new(folder);
+    GAME_FILES.iter().any(|file| folder.join(file).is_file())
+        // Epic la pone en la carpeta principal del juego, que puede estar varias por encima.
+        || folder.ancestors().any(|dir| dir.join(".egstore").exists())
 }
 
 /// Nombre del ejecutable de una ruta.
@@ -377,6 +403,42 @@ mod tests {
         assert!(!inside("RiotClientServices.exe", client));
         let wallpaper = r"c:\steam\steamapps\common\wallpaper_engine\";
         assert!(!inside("wallpaper64.exe", wallpaper));
+    }
+
+    #[test]
+    fn some_games_are_recognized_by_their_name_anywhere() {
+        for app in [
+            "FortniteClient-Win64-Shipping.exe",
+            "League of Legends.exe",
+            "GTA5.exe",
+        ] {
+            assert!(is_game(app, false), "{app}");
+        }
+    }
+
+    #[test]
+    fn games_are_recognized_by_their_files_anywhere() {
+        let root = std::env::temp_dir().join(format!("finny-juegos-{}", std::process::id()));
+        let game = root.join(r"Casero\bin\win64");
+        std::fs::create_dir_all(game.join("bin")).unwrap();
+        let folder = format!(r"{}\", game.display());
+        let inside = |app| is_game_in(Rules::default(), app, &folder, false);
+        let mut wrong = vec![];
+        for mark in [
+            game.join("UnityPlayer.dll"),
+            game.join("steam_api64.dll"),
+            game.join(r"bin\steam_api.dll"),
+            root.join(r"Casero\.egstore"),
+        ] {
+            let before = inside("Casero.exe");
+            std::fs::write(&mark, "").unwrap();
+            if before || !inside("Casero.exe") || inside("VTube Studio.exe") {
+                wrong.push(mark.clone());
+            }
+            std::fs::remove_file(&mark).unwrap();
+        }
+        std::fs::remove_dir_all(&root).unwrap();
+        assert!(wrong.is_empty(), "{wrong:?}");
     }
 
     #[test]
