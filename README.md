@@ -4,7 +4,7 @@ Una mascota de escritorio en pixel art para Windows, por M4DFFIN.
 
 ![Las 11 mascotas de Finny](docs/mascotas.png)
 
-Baila con tu música, ve vídeos con gafas 3D, juega cuando juegas y se duerme si te vas. Hay 11 mascotas.
+Baila con tu música, ve vídeos con gafas 3D, juega cuando juegas y se duerme si te vas. Y se disfraza en Año Nuevo, San Valentín, Pascua, Halloween, Día de Muertos y Navidad. Hay 11 mascotas.
 
 ## Instalar
 
@@ -17,7 +17,7 @@ Se actualiza solo y conserva tu mascota y tus ajustes. Si tienes la 0.1.0, insta
 
 - **Clic:** se pone contenta. Con muchos seguidos se marea.
 - **Arrastrar:** la cambia de sitio.
-- **Icono junto al reloj:** elegir mascota, cambiar tu nombre, arrancar con Windows, actualizar automáticamente o salir.
+- **Icono junto al reloj:** elegir mascota, cambiar tu nombre, disfrazarse en las fiestas, arrancar con Windows, actualizar automáticamente o salir.
 
 ## Para streamers
 

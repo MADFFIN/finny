@@ -9,6 +9,7 @@ mod dialogs;
 mod game;
 mod media;
 mod music;
+mod party;
 mod phrases;
 mod position;
 mod registry;

@@ -4,6 +4,7 @@ use crate::{
     config::Config,
     dialogs, game, media,
     music::Rules,
+    party::{self, Costume},
     phrases::{self, Moment},
     position, show_error,
     sprite::Sprite,
@@ -111,8 +112,12 @@ struct App {
     clicks: Cell<Clicks>,
     /// Lo último que hizo por su cuenta.
     last_action: Cell<Option<Reaction>>,
-    /// El fotograma que se ve, ya ampliado.
+    /// El fotograma que se ve, ya ampliado y con el disfraz, y lo que este añade por arriba.
     shown: RefCell<Sprite>,
+    above: Cell<usize>,
+    /// El disfraz de hoy, si hay fiesta y no los ha apagado.
+    costume: RefCell<Option<Costume>>,
+    costumes_off: PathBuf,
     /// Fotogramas vistos de la animación actual; sigue contando al repetirse.
     frame: Cell<usize>,
     sound: Cell<Sound>,
@@ -182,6 +187,9 @@ pub fn run(config: Config, root: &Path) -> std::result::Result<(), Box<dyn Error
             last_action: Cell::new(None),
             frame: Cell::new(0),
             shown: RefCell::new(Sprite::blank(0, 0)),
+            above: Cell::new(0),
+            costume: RefCell::new(None),
+            costumes_off: root.join("costumes_off.txt"),
             sound: Cell::new(Sound::Silence),
             games: game::Detector::new(config.games),
             game_checks: Cell::new(0),
@@ -254,6 +262,7 @@ pub fn run(config: Config, root: &Path) -> std::result::Result<(), Box<dyn Error
             app.hwnd.set(hwnd);
             app.stage.set(stage);
             app.gaming.set(game_in_front(app));
+            change_costume(app);
             show_frame(hwnd, app, 0);
             schedule_action(hwnd, app, state::next_wait(random()));
             update_state(hwnd, app);
@@ -339,7 +348,8 @@ unsafe fn welcome(hwnd: HWND, app: &App) {
 
 unsafe fn greet(hwnd: HWND, app: &App) {
     let hour = unsafe { GetLocalTime() }.wHour;
-    let text = phrases::greeting(hour, &load_name(app), random());
+    let hello = app.costume.borrow().as_ref().map(|c| c.party.hello);
+    let text = phrases::greeting(hour, &load_name(app), hello, random());
     unsafe { say(hwnd, app, &text) };
 }
 
@@ -365,7 +375,13 @@ unsafe fn chat(hwnd: HWND, app: &App, moment: Moment) -> bool {
     if !moment.is_answer() {
         app.last_phrase.set(Some(Instant::now()));
     }
-    let text = moment.phrase(app.character.borrow().id, random);
+    let text = match &*app.costume.borrow() {
+        // La mitad de los clics. Con otros bits: los bajos deciden si habla y los altos, qué dice.
+        Some(costume) if moment == Moment::Click && random & 1 << 16 != 0 => {
+            costume.party.phrase(random >> 32)
+        }
+        _ => moment.phrase(app.character.borrow().id, random),
+    };
     unsafe { say(hwnd, app, text) };
     true
 }
@@ -417,8 +433,12 @@ unsafe fn say(hwnd: HWND, app: &App, text: &str) {
         }
         let corner = (finny.left, finny.top);
         // Pegada a la cabeza, no al hueco que deja el recuadro para saltar.
-        let headroom = app.character.borrow().animation(State::Awake).headroom();
-        finny.top += (headroom * app.scale) as i32;
+        let character = app.character.borrow();
+        let headroom = match &*app.costume.borrow() {
+            Some(costume) => costume.headroom(character.small_hat),
+            None => character.animation(State::Awake).headroom() as i32,
+        };
+        finny.top += headroom * app.scale as i32;
         let area = monitor_area(MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST));
         match bubble::compose(finny, area, text, bubble_scale(app)) {
             Ok((place, cloud)) => {
@@ -462,13 +482,14 @@ unsafe fn paint_stage(hwnd: HWND, app: &App) {
     if let Some((_, cloud)) = &*bubble {
         (wide, high) = (wide.max(cloud.width), high.max(cloud.height));
     }
+    let above = app.above.get();
     let (left, top) = (wide.saturating_sub(shown.width), high);
-    let mut stage = Sprite::blank(shown.width + 2 * left, shown.height + 2 * top);
-    stage.put(&shown, left, top);
+    let mut stage = Sprite::blank(shown.width + 2 * left, shown.height - above + 2 * top);
+    stage.put(&shown, left as i32, top as i32 - above as i32);
     if let Some((place, cloud)) = &*bubble {
         let x = (left as i32 + place.x).clamp(0, (stage.width - cloud.width) as i32);
         let y = (top as i32 + place.y).clamp(0, (stage.height - cloud.height) as i32);
-        stage.put(cloud, x as usize, y as usize);
+        stage.put(cloud, x, y);
     }
     let corner = POINT {
         x: finny.left - left as i32,
@@ -520,6 +541,7 @@ unsafe fn open_menu(hwnd: HWND, app: &App) {
         let autostart = autostart::is_enabled();
         let options = tray::Options {
             twitch: app.twitch.borrow().is_some(),
+            costumes: !app.costumes_off.exists(),
             autostart,
             updates: app.updater.as_ref().map(|_| !app.updates_off.exists()),
         };
@@ -539,6 +561,11 @@ unsafe fn open_menu(hwnd: HWND, app: &App) {
                 if let Err(error) = autostart::set(!autostart) {
                     show_error(&format!("No puedo cambiar el arranque: {error}"));
                 }
+            }
+            Ok(Some(tray::Choice::Costumes)) => {
+                toggle(&app.costumes_off);
+                change_costume(app);
+                show_frame(hwnd, app, app.frame.get());
             }
             Ok(Some(tray::Choice::Updates)) => toggle(&app.updates_off),
             Ok(Some(tray::Choice::Exit)) => {
@@ -697,11 +724,34 @@ unsafe fn bottom_right(width: i32, height: i32) -> Result<POINT> {
     })
 }
 
+/// Se pone el disfraz de hoy o se lo quita. Devuelve si ha empezado otra fiesta con el puesto.
+unsafe fn change_costume(app: &App) -> bool {
+    let today = unsafe { GetLocalTime() };
+    let party =
+        party::on(today.wYear, today.wMonth, today.wDay).filter(|_| !app.costumes_off.exists());
+    let before = app.costume.borrow().as_ref().map(|costume| costume.party);
+    if party == before {
+        return false;
+    }
+    let frames = app.character.borrow().cheering.frames.len();
+    let costume = party.map(|party| Costume::load(party, frames)).transpose();
+    app.costume.replace(costume.unwrap_or_else(|error| {
+        eprintln!("no se pudo disfrazar: {error}");
+        None
+    }));
+    party.is_some() && before.is_some()
+}
+
 /// Dibuja un fotograma de la animación actual y programa el siguiente.
 unsafe fn show_frame(hwnd: HWND, app: &App, mut index: usize) {
     let character = app.character.borrow();
+    let costume = app.costume.borrow();
+    let reaction_of = |reaction| match reaction {
+        Reaction::Happy if costume.is_some() => &character.cheering,
+        _ => character.reaction(reaction),
+    };
     if let Some(reaction) = app.reaction.get() {
-        let reacting = character.reaction(reaction);
+        let reacting = reaction_of(reaction);
         let end = reaction.rounds().map(|n| n * reacting.frames.len());
         if end.is_some_and(|end| index >= end) {
             app.reaction.set(None);
@@ -710,7 +760,7 @@ unsafe fn show_frame(hwnd: HWND, app: &App, mut index: usize) {
     }
     let mut back = false;
     let animation = if let Some(reaction) = app.reaction.get() {
-        character.reaction(reaction)
+        reaction_of(reaction)
     } else {
         loop {
             let Some(step) = app.step.get() else {
@@ -760,7 +810,18 @@ unsafe fn show_frame(hwnd: HWND, app: &App, mut index: usize) {
         if let Err(error) = draw(hwnd, &sprite, None, 1) {
             eprintln!("no se pudo dibujar: {error}");
         }
+        let (sprite, above) = match &*costume {
+            Some(costume) => {
+                let falling = std::ptr::eq(animation, &character.cheering).then_some(index);
+                let head = animation.heads[index];
+                let (dressed, above) = costume.dress(frame, head, character.small_hat, falling);
+                let sprite = Sprite::scaled(&dressed.pixels, dressed.width, app.scale);
+                (sprite, above * app.scale)
+            }
+            None => (sprite, 0),
+        };
         app.shown.replace(sprite);
+        app.above.set(above);
         paint_stage(hwnd, app);
         // Algunos juegos también se ponen siempre encima, y a veces bastante después de abrirse:
         // vuelve a subir cada vez que se repite la animación.
@@ -1038,7 +1099,13 @@ extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM)
     unsafe {
         match msg {
             WM_TIMER => with_app(|app| match wparam.0 {
-                TIMER_FRAME => show_frame(hwnd, app, app.frame.get() + 1),
+                TIMER_FRAME => {
+                    // Aquí para que cambie a medianoche aunque Finny lleve días abierto.
+                    if change_costume(app) {
+                        greet(hwnd, app);
+                    }
+                    show_frame(hwnd, app, app.frame.get() + 1);
+                }
                 TIMER_IDLE => update_state(hwnd, app),
                 TIMER_GAME => {
                     let checks = app.game_checks.get() + 1;

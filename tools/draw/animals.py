@@ -108,6 +108,7 @@ def capy_head(c,s,eyes='open',mouth='w',fruit=True):
 def orange(c,s):
     t=ell(27.5,5.6,5.2,3.9,2.2);put(c,t,h('ff9a2e'),s.K);c.fill({p for p in t if (p[0],p[1]+1) not in t or p[0]>31},h('e0701c'));c.fill({(24,4),(25,3),(24,5)},h('ffd08a'))
     c.fill({(27,1),(28,1),(29,0),(30,0),(31,1),(30,1),(29,1)},h('4fae4a'))
+    base.mark(c,27,6)  # el capibara lleva el gorro en la mandarina
 # ---------- pelajes ----------
 def socks(col,y=43): return lambda part,p,z: col if part=='foot' or part=='arm' and p[1]>=y else None
 FOX=sp(K='2a1210',K2='3a2020',B='ee7a30',N='c4561f',W='fff6ea',S='e6cfc0',inn='ffd9c0',pat=socks(h('3f2624')),head=fox_head)
@@ -222,6 +223,7 @@ def head(c,s,dx=0,dy=0,eyes='open',mouth='w',fruit=0,hat=None):
     if s is CAP:
         f=C();orange(f,s);t.g.update({(x,y+fruit):k for (x,y),k in f.g.items()})
     c.g.update({(x+dx,y+dy):k for (x,y),k in t.g.items()})
+    if s is not CAP: base.mark(c,27,14,dx,dy)
 def fin(c,s,bottom=60):
     for y in range(1,59):
         for x in range(1,55):
@@ -331,10 +333,10 @@ def build(s):
     WA=[watch(s),watch(s,'hold',1,'gulp',1,-2),watch(s,'eat',1,'w',1),watch(s,'hold',0,'chew',1),watch(s,'hold',1,'chew',1,-1),watch(s,'hold',0,'chew',1),watch(s,'hold',1,'chew',1,-1)]
     GA=[game(s),game(s,l=1),game(s),game(s,r=1),game(s,tongue=True,w=-2),game(s,tongue=True,r=1,w=-2),game(s,-1,0,tongue=True,tilt=-1,w=-3),game(s,1,0,tongue=True,tilt=1),game(s,eyes='shut')]
     GM=[game(s,-1,0,music=True,w=1),game(s,0,1,l=1,music=True,w=-2,notes=[(49,1)]),game(s,1,0,music=True,w=-4),game(s,0,1,r=1,music=True,w=-2,notes=[(1,1)])]
-    return [AW,SL,DA,WA,GA,GM]+o.reactions(partial(react,s),lambda *a:fin(lying(s,*a),s),5)+o.idles(partial(react,s),partial(eating,s),FOOD.get(s,base.fish))+o.transitions(partial(step,s),1 if cap else -1)
+    return [AW,SL,DA,WA,GA,GM]+o.reactions(partial(react,s),lambda *a:fin(lying(s,*a),s),5)+o.idles(partial(react,s),partial(eating,s),FOOD.get(s,base.fish))+o.transitions(partial(step,s),1 if cap else -1)+[o.cheering(partial(react,s))]
 # carpeta de cada uno en `characters`
 FOLDERS=dict(raccoon=COON,fox=FOX,capybara=CAP,cat_black=CATS['negro'],cat_orange=CATS['naranja'],cat_siamese=CATS['siames'],cat_tuxedo=CATS['esmoquin'],cat_calico=CATS['calico'],cat_gray=CATS['gris'])
 if __name__=='__main__':
     for folder,s in FOLDERS.items():
         animations=build(s);i=C();head(i,s);size=44 if s in(FOX,COON) else 38
-        export(folder,animations,centered(i,size),size)
+        export(folder,animations,centered(i,size),size,0 if s is CAP else 1)

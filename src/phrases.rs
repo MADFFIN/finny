@@ -88,9 +88,10 @@ impl Moment {
     }
 }
 
-/// Saludo al abrirse, según la hora.
-pub fn greeting(hour: u16, name: &str, random: u64) -> String {
+/// Saludo al abrirse, según la hora. En una fiesta usa el suyo, `party`.
+pub fn greeting(hour: u16, name: &str, party: Option<&str>, random: u64) -> String {
     let hello = match hour {
+        _ if let Some(hello) = party => hello,
         _ if random.is_multiple_of(3) => "¡Hola",
         6..12 => "¡Buenos días",
         12..20 => "¡Buenas tardes",
@@ -132,10 +133,12 @@ mod tests {
 
     #[test]
     fn greets_by_the_hour() {
-        assert_eq!(greeting(8, "Ana", 1), "¡Buenos días, Ana!");
-        assert_eq!(greeting(15, "", 1), "¡Buenas tardes!");
-        assert_eq!(greeting(23, "Ana", 1), "¡Buenas noches, Ana!");
-        assert_eq!(greeting(2, "Ana", 1), "¡Buenas noches, Ana!");
-        assert_eq!(greeting(8, "Ana", 3), "¡Hola, Ana!");
+        assert_eq!(greeting(8, "Ana", None, 1), "¡Buenos días, Ana!");
+        assert_eq!(greeting(15, "", None, 1), "¡Buenas tardes!");
+        assert_eq!(greeting(23, "Ana", None, 1), "¡Buenas noches, Ana!");
+        assert_eq!(greeting(2, "Ana", None, 1), "¡Buenas noches, Ana!");
+        assert_eq!(greeting(8, "Ana", None, 3), "¡Hola, Ana!");
+        let party = Some("¡Feliz año nuevo");
+        assert_eq!(greeting(8, "Ana", party, 3), "¡Feliz año nuevo, Ana!");
     }
 }

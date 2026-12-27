@@ -36,6 +36,7 @@ pub enum Choice {
     Character,
     Name,
     Twitch,
+    Costumes,
     Autostart,
     Updates,
     Exit,
@@ -45,6 +46,8 @@ pub enum Choice {
 pub struct Options {
     /// Está leyendo un chat.
     pub twitch: bool,
+    /// Se disfraza en las fiestas.
+    pub costumes: bool,
     pub autostart: bool,
     /// `None` si esta copia no se actualiza sola: no sale en el menú.
     pub updates: Option<bool>,
@@ -59,6 +62,8 @@ pub unsafe fn show_menu(hwnd: HWND, options: Options) -> Result<Option<Choice>> 
         AppendMenuW(menu, MF_STRING, 2, w!("Cambiar nombre…"))?;
         AppendMenuW(menu, check(options.twitch), 6, w!("Chat de Twitch…"))?;
         AppendMenuW(menu, MF_SEPARATOR, 0, None)?;
+        let costumes = check(options.costumes);
+        AppendMenuW(menu, costumes, 7, w!("Disfrazarse en las fiestas"))?;
         let autostart = check(options.autostart);
         AppendMenuW(menu, autostart, 3, w!("Arrancar con Windows"))?;
         if let Some(updates) = options.updates {
@@ -80,6 +85,7 @@ pub unsafe fn show_menu(hwnd: HWND, options: Options) -> Result<Option<Choice>> 
             4 => Some(Choice::Updates),
             5 => Some(Choice::Exit),
             6 => Some(Choice::Twitch),
+            7 => Some(Choice::Costumes),
             _ => None,
         })
     }

@@ -113,6 +113,7 @@ Section Uninstall
   Delete "$INSTDIR\position.txt"
   Delete "$INSTDIR\twitch.txt"
   Delete "$INSTDIR\fullscreen_tip.txt"
+  Delete "$INSTDIR\costumes_off.txt"
   Delete "$INSTDIR\phrases_off.txt" ; de la 0.2.0
   Delete "$INSTDIR\updates_off.txt"
   Delete "$INSTDIR\update.txt"

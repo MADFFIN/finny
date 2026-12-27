@@ -74,15 +74,22 @@ impl Sprite {
     }
 
     /// Pinta `other` encima. Los dibujos no tienen medias transparencias: tapa o no tapa.
-    pub fn put(&mut self, other: &Self, left: usize, top: usize) {
-        for (y, row) in other.pixels.chunks_exact(other.width).enumerate() {
-            let start = (top + y) * self.width + left;
-            for (pixel, &new) in self.pixels[start..].iter_mut().zip(row) {
-                if new != 0 {
-                    *pixel = new;
+    /// Lo que se sale no se pinta.
+    pub fn put(&mut self, other: &Self, left: i32, top: i32) {
+        let (width, height) = (self.width as i32, self.height as i32);
+        for (row, y) in other.pixels.chunks_exact(other.width).zip(top..height) {
+            for (&new, x) in row.iter().zip(left..width) {
+                if new != 0 && x >= 0 && y >= 0 {
+                    self.pixels[(y * width + x) as usize] = new;
                 }
             }
         }
+    }
+
+    /// Filas transparentes que hay por encima del dibujo.
+    pub fn headroom(&self) -> usize {
+        let first = self.pixels.iter().position(|&pixel| pixel != 0);
+        first.unwrap_or(0) / self.width
     }
 
     /// Copia el dibujo a un mapa de bits de Windows, que hay que borrar con `DeleteObject`.
@@ -173,6 +180,9 @@ mod tests {
         let mut under = sprite(3, &[1, 1, 1, 1, 1, 1]);
         under.put(&sprite(2, &[7, 0]), 1, 1);
         assert_eq!(under.pixels, [1, 1, 1, 1, 7, 1]);
+        under.put(&sprite(2, &[8, 9, 8, 9]), -1, 1); // se sale por la izquierda y por abajo
+        under.put(&sprite(2, &[5, 5, 6, 6]), 2, -1); // y por la derecha y por arriba
+        assert_eq!(under.pixels, [1, 1, 6, 9, 7, 1]);
     }
 
     #[test]

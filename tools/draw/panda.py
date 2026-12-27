@@ -115,6 +115,7 @@ def head(c,dx=0,dy=0,eyes='open',mouth='w'):
     if mouth=='yawn': e(K,*[(x,y) for x in(18,19,20) for y in range(20,25)],(17,21),(17,22),(17,23));e(T,(19,23),(20,23),(20,22),(19,24),(20,24),(18,23))
     if mouth=='wavy': e(W,(20,20));h.update({(x+OX,y+OY):K for x,y in((16,22),(17,21),(18,21),(19,22),(20,22),(21,21),(22,21),(23,22),(24,22),(25,21))})
     for (x,y),col in h.items(): c.g[(x+dx,y+dy)]=col
+    mark(c,27,14,dx,dy)
 def holes(c):
     for y in range(1,H_-1):
         for x in range(1,W_-1):
@@ -191,12 +192,17 @@ def dizzy(react,i,up):
         # la mitad de atrás de la órbita queda tapada por la cabeza
         f.g.update({p:q for p,q in t.g.items() if math.sin(b)>=0 or p not in c.g})
     c.g.update(f.g);return c
+def happy(react,H):
+    return [react(0,0,2,mouth='w'),react(4,0,-1,L='up',R='up',hearts=H((1,9))),react(6,L='up',R='up',hearts=H((1,6),(49,8))),react(2,L='mid',R='mid',hearts=H((1,4),(49,5))),
+        react(0,0,2,L='mid',R='mid',hearts=H((2,2),(49,3))),react(3,0,-1,L='up',R='up',hearts=H((49,2))),react(0,0,1,L='mid',R='mid'),react()]
+def cheering(react):
+    """Contento sin corazones: en las fiestas cae otra cosa."""
+    return happy(react,lambda *q:())
 def reactions(react,lying,up=0):
     """Contento, mareado, arrastrado, aterrizaje y despertar. `up` sube corazones y estrellas si tiene orejas altas."""
     H=lambda *q:[(x,y-up) for x,y in q]
     return [
-        [react(0,0,2,mouth='w'),react(4,0,-1,L='up',R='up',hearts=H((1,9))),react(6,L='up',R='up',hearts=H((1,6),(49,8))),react(2,L='mid',R='mid',hearts=H((1,4),(49,5))),
-         react(0,0,2,L='mid',R='mid',hearts=H((2,2),(49,3))),react(3,0,-1,L='up',R='up',hearts=H((49,2))),react(0,0,1,L='mid',R='mid'),react()],
+        happy(react,H),
         [dizzy(react,i,up) for i in range(8)],
         [react(3,-1,0,'open','gulp','up','up',(1,-2)),react(3,0,0,'open','gulp','mid','up'),react(3,1,0,'open','gulp','up','up',(-2,1)),react(3,0,0,'open','gulp','up','mid')],
         [react(0,0,4,'shut','small','mid','mid'),react(0,0,2,'shut','w','mid','mid'),react(0,0,-1,'open','w'),react(0,0,0,'open','w')],
@@ -260,4 +266,4 @@ WA=[watch(),watch('hold',1,'gulp',1),watch('eat',1,'w',1),watch('hold',0,'chew',
 GA=[game(),game(l=1),game(),game(r=1),game(tongue=True),game(tongue=True,r=1),game(-1,0,tongue=True,tilt=-1),game(1,0,tongue=True,tilt=1),game(eyes='shut')]
 GM=[game(-1,0,music=True,notes=[(50,3)]),game(0,1,l=1,music=True,notes=[(50,1)]),game(1,0,music=True,notes=[(1,3)]),game(0,1,r=1,music=True,notes=[(1,1)])]
 if __name__=='__main__':
-    i=C();head(i);export('panda',[AW,SL,DA,WA,GA,GM]+reactions(react,lying)+idles(react,eating,bamboo)+transitions(step),centered(i,40),40)
+    i=C();head(i);export('panda',[AW,SL,DA,WA,GA,GM]+reactions(react,lying)+idles(react,eating,bamboo)+transitions(step)+[cheering(react)],centered(i,40),40,0)

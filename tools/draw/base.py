@@ -27,6 +27,15 @@ class C:
         s.fill(edge,K);s.fill(pts,c)
         if shade: s.fill({p for p in pts if (p[0]+shade[0],p[1]+shade[1]) not in pts},sc)
         return pts
+class Mark(tuple):
+    """Un color que recuerda de qué punto de la cabeza salió."""
+def mark(c,x,y,dx=0,dy=0):
+    """Marca la cabeza, dibujada a `dx`,`dy` de su sitio, para saber dónde acaba y ponerle un gorro. Son varios puntos por si algo tapa uno."""
+    for a,b in((0,0),(-3,1),(3,1),(-3,-1),(3,-1)):
+        p=(x+a+dx,y+b+dy);c.g[p]=Mark(c.g[p]);c.g[p].home=(x+a,y+b)
+def moved_head(f):
+    """Cuánto se ha movido la cabeza en el fotograma terminado."""
+    (at,)={(x-k.home[0],y-k.home[1]) for (x,y),k in f.g.items() if isinstance(k,Mark)};return at
 def m(pts,dx=0): return {(55-x+dx,y) for x,y in pts}
 def outline(s): return {(x+a,y+b) for x,y in s for a,b in((1,0),(-1,0),(0,1),(0,-1))}-s
 def ell(cx,cy,rx,ry,e=2.3): return {(x,y) for x in range(56) for y in range(60) if abs((x-cx)/rx)**e+abs((y-cy)/ry)**e<=1}
@@ -130,12 +139,14 @@ def shrimp(c,eaten,dy,front=False):
     b=c.el(28,40.5+dy,6.6,8.8,0,2.1)-c.el(32,41+dy,4.2,4.8);t=c.part({p for p in b|poly([(28,46+dy),(35,45+dy),(36,51+dy),(30,50+dy)]) if p[1]>=32+eaten+dy},(255,136,72,255))
     low(c,t,1,(216,84,44,255));c.fill({p for p in t if (p[1]-dy)%4==1 and p[0]<30},(255,206,160,255))
     if eaten<3: c.g[(29,34+dy)]=(40,16,30,255)
-def export(folder,animations,icon,size):
-    """Guarda las animaciones, en este orden, y el icono de la bandeja."""
-    d=f'{CHARACTERS}/{folder}';os.makedirs(d,exist_ok=True)
-    for name,frames in zip(('awake','asleep','dancing','watching','gaming','gaming_music','happy','dizzy','dragged','landing','waking','looking','waving','stretching','hopping','eating','headphones','popcorn','controller','controller_music'),animations,strict=True):
+def export(folder,animations,icon,size,drop=1):
+    """Guarda las animaciones, en este orden, el icono de la bandeja y dónde va el gorro en cada fotograma. `drop` lo baja."""
+    d=f'{CHARACTERS}/{folder}';os.makedirs(d,exist_ok=True);heads='# Lo escribe tools/draw: cuánto se mueve el gorro en cada fotograma, a la derecha y hacia abajo.\n'
+    for name,frames in zip(('awake','asleep','dancing','watching','gaming','gaming_music','happy','dizzy','dragged','landing','waking','looking','waving','stretching','hopping','eating','headphones','popcorn','controller','controller_music','cheering'),animations,strict=True):
         assert all(0<=x<W_ and -TOP<=y<H_ for f in frames for x,y in f.g),(folder,name,'se sale del fotograma')
         save(f'{d}/{name}.png',frames,top=TOP)
+        heads+=f'{name} = {[[x,y+drop] for x,y in map(moved_head,frames)]}\n'
+    open(f'{d}/heads.toml','w',encoding='utf-8',newline='\n').write(heads)
     assert all(0<=x<size and 0<=y<size for x,y in icon.g),(folder,'el icono se sale')
     save(f'{d}/icon.png',[icon],size,size)
 def centered(c,size):

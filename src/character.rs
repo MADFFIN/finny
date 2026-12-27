@@ -3,7 +3,7 @@ use crate::{
     state::{Reaction, State},
 };
 use serde::Deserialize;
-use std::{error::Error, fs, path::Path};
+use std::{collections::HashMap, error::Error, fs, path::Path};
 
 /// El que sale la primera vez, o si el elegido ya no se puede cargar.
 const DEFAULT: &str = "panda";
@@ -13,6 +13,10 @@ pub struct Character {
     pub id: &'static str,
     /// `icon.png` tal cual, para la bandeja.
     pub icon: &'static [u8],
+    /// Lleva el gorro de las fiestas pequeño.
+    pub small_hat: bool,
+    /// Contento, pero sin corazones: en las fiestas cae otra cosa.
+    pub cheering: Animation,
     awake: Animation,
     asleep: Animation,
     dancing: Animation,
@@ -28,12 +32,19 @@ pub struct Character {
 pub struct Animation {
     pub frames: Vec<Sprite>,
     pub durations_ms: Vec<u32>,
+    /// Cuánto mueve el gorro cada fotograma, a la derecha y hacia abajo.
+    pub heads: Vec<[i32; 2]>,
 }
+
+/// `heads.toml`: el nombre de cada dibujo, sin «.png», con sus `Animation::heads`.
+type Heads = HashMap<String, Vec<[i32; 2]>>;
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct CharacterFile {
     name: String,
+    #[serde(default)]
+    small_hat: bool,
     awake: AnimationFile,
     asleep: AnimationFile,
     dancing: AnimationFile,
@@ -92,7 +103,8 @@ pub fn list() -> Vec<Entry> {
 /// Primer fotograma despierto, para enseñarlo en el selector.
 pub fn preview(id: &str, scale: usize) -> Option<Sprite> {
     let (_, files) = find(CHARACTERS, id).ok()?;
-    let mut awake = Animation::load(files, read_file(files).ok()?.awake, scale).ok()?;
+    let heads = read_heads(files).ok()?;
+    let mut awake = Animation::load(files, read_file(files).ok()?.awake, &heads, scale).ok()?;
     (!awake.frames.is_empty()).then(|| awake.frames.swap_remove(0))
 }
 
@@ -107,6 +119,11 @@ fn read_file(files: Files) -> Result<CharacterFile, Box<dyn Error>> {
     Ok(toml::from_str(text).map_err(|e| format!("Error en character.toml:\n{e}"))?)
 }
 
+fn read_heads(files: Files) -> Result<Heads, Box<dyn Error>> {
+    let text = str::from_utf8(find(files, "heads.toml")?.1)?;
+    Ok(toml::from_str(text).map_err(|e| format!("Error en heads.toml:\n{e}"))?)
+}
+
 impl Character {
     /// Carga el elegido la última vez o, si falla, el de siempre.
     pub fn load_saved(choice: &Path) -> Result<Self, Box<dyn Error>> {
@@ -118,32 +135,40 @@ impl Character {
     pub fn load(id: &str) -> Result<Self, Box<dyn Error>> {
         let (id, files) = find(CHARACTERS, id)?;
         let file = read_file(files)?;
+        let heads = read_heads(files)?;
+        let load = |file| Animation::load(files, file, &heads, 1);
+        let cheering = AnimationFile {
+            image: "cheering.png".into(),
+            durations_ms: file.happy.durations_ms.clone(),
+        };
         let character = Self {
             id,
             icon: find(files, "icon.png")?.1,
-            awake: Animation::load(files, file.awake, 1)?,
-            asleep: Animation::load(files, file.asleep, 1)?,
-            dancing: Animation::load(files, file.dancing, 1)?,
-            watching: Animation::load(files, file.watching, 1)?,
-            gaming: Animation::load(files, file.gaming, 1)?,
-            gaming_music: Animation::load(files, file.gaming_music, 1)?,
+            small_hat: file.small_hat,
+            cheering: load(cheering)?,
+            awake: load(file.awake)?,
+            asleep: load(file.asleep)?,
+            dancing: load(file.dancing)?,
+            watching: load(file.watching)?,
+            gaming: load(file.gaming)?,
+            gaming_music: load(file.gaming_music)?,
             reactions: [
-                Animation::load(files, file.happy, 1)?,
-                Animation::load(files, file.dizzy, 1)?,
-                Animation::load(files, file.dragged, 1)?,
-                Animation::load(files, file.landing, 1)?,
-                Animation::load(files, file.waking, 1)?,
-                Animation::load(files, file.looking, 1)?,
-                Animation::load(files, file.waving, 1)?,
-                Animation::load(files, file.stretching, 1)?,
-                Animation::load(files, file.hopping, 1)?,
-                Animation::load(files, file.eating, 1)?,
+                load(file.happy)?,
+                load(file.dizzy)?,
+                load(file.dragged)?,
+                load(file.landing)?,
+                load(file.waking)?,
+                load(file.looking)?,
+                load(file.waving)?,
+                load(file.stretching)?,
+                load(file.hopping)?,
+                load(file.eating)?,
             ],
             transitions: [
-                Animation::load(files, file.headphones, 1)?,
-                Animation::load(files, file.popcorn, 1)?,
-                Animation::load(files, file.controller, 1)?,
-                Animation::load(files, file.controller_music, 1)?,
+                load(file.headphones)?,
+                load(file.popcorn)?,
+                load(file.controller)?,
+                load(file.controller_music)?,
             ],
         };
         let size = |animation: &Animation| {
@@ -201,18 +226,26 @@ impl Character {
 impl Animation {
     /// Filas transparentes que hay por encima del dibujo.
     pub fn headroom(&self) -> usize {
-        let frame = &self.frames[0];
-        let first = frame.pixels.iter().position(|&pixel| pixel != 0);
-        first.unwrap_or(0) / frame.width
+        self.frames[0].headroom()
     }
 
-    fn load(files: Files, file: AnimationFile, scale: usize) -> Result<Self, Box<dyn Error>> {
+    fn load(
+        files: Files,
+        file: AnimationFile,
+        heads: &Heads,
+        scale: usize,
+    ) -> Result<Self, Box<dyn Error>> {
         let (name, png) = find(files, &file.image)?;
         let frames = Sprite::load_strip(png, file.durations_ms.len(), scale)
             .map_err(|e| format!("{name}: {e}"))?;
+        let heads = heads.get(name.trim_end_matches(".png"));
+        let heads = heads.filter(|heads| heads.len() == frames.len());
         Ok(Self {
             frames,
             durations_ms: file.durations_ms,
+            heads: heads
+                .ok_or_else(|| format!("{name}: falta en heads.toml"))?
+                .clone(),
         })
     }
 }

@@ -5,6 +5,8 @@
 # `name` es el nombre que sale en el menú de la bandeja.
 
 name = "Capibara"
+# Lleva el gorro de las fiestas pequeño, encima de la mandarina.
+small_hat = true
 
 [awake]
 image = "awake.png"
