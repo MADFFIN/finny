@@ -19,7 +19,7 @@ Copy-Item "$PSScriptRoot\target\release\finny.exe" $dist -Force
 if (-not (Test-Path "$dist\finny.toml")) { Copy-Item "$PSScriptRoot\finny.toml" $dist }
 
 # El ZIP sale de los originales, no de `dist`: así no lleva tu nombre ni tus ajustes.
-$files = "$PSScriptRoot\target\release\finny.exe", "$PSScriptRoot\finny.toml"
+$files = "$PSScriptRoot\target\release\finny.exe", "$PSScriptRoot\finny.toml", "$PSScriptRoot\LICENSE", "$PSScriptRoot\LICENCIAS-DE-TERCEROS.txt"
 Compress-Archive $files "$PSScriptRoot\Finny.zip" -Force
 
 # Sirve el NSIS que descarga Tauri o uno instalado aparte.

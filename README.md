@@ -68,4 +68,4 @@ Las versiones publicadas todavía no están firmadas. Vamos a pedir la firma gra
 
 ## Licencia
 
-Finny es software libre, con la licencia [GPL-3.0 o posterior](LICENSE), dibujos incluidos.
+Finny es software libre, con la licencia [GPL-3.0 o posterior](LICENSE), dibujos incluidos. Las librerías que lleva dentro y NSIS, que crea el instalador, tienen las suyas: [licencias de terceros](LICENCIAS-DE-TERCEROS.txt).

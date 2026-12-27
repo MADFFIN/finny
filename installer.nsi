@@ -87,6 +87,8 @@ Section
   SetOverwrite off
   File "finny.toml"
   SetOverwrite on
+  File "/oname=LICENSE.txt" "LICENSE"
+  File "LICENCIAS-DE-TERCEROS.txt"
   WriteUninstaller "$INSTDIR\uninstall.exe"
   CreateShortcut "$SMPROGRAMS\Finny.lnk" "$INSTDIR\finny.exe"
 
@@ -117,6 +119,8 @@ Section Uninstall
   ; Solo lo que es de Finny: si alguien guardó algo más en la carpeta, se queda.
   Delete "$INSTDIR\finny.exe"
   Delete "$INSTDIR\finny.toml"
+  Delete "$INSTDIR\LICENSE.txt"
+  Delete "$INSTDIR\LICENCIAS-DE-TERCEROS.txt"
   Delete "$INSTDIR\name.txt"
   Delete "$INSTDIR\character.txt"
   Delete "$INSTDIR\birthday.txt"
