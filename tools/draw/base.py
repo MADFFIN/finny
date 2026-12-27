@@ -139,10 +139,21 @@ def shrimp(c,eaten,dy,front=False):
     b=c.el(28,40.5+dy,6.6,8.8,0,2.1)-c.el(32,41+dy,4.2,4.8);t=c.part({p for p in b|poly([(28,46+dy),(35,45+dy),(36,51+dy),(30,50+dy)]) if p[1]>=32+eaten+dy},(255,136,72,255))
     low(c,t,1,(216,84,44,255));c.fill({p for p in t if (p[1]-dy)%4==1 and p[0]<30},(255,206,160,255))
     if eaten<3: c.g[(29,34+dy)]=(40,16,30,255)
+def cake(c,eaten,dy,front=False):
+    """La tarta de cumpleaños, en su plato y con la vela encendida hasta el primer bocado."""
+    if not front: return
+    plate={(x,51+dy) for x in range(17,39)}|{(x,52+dy) for x in range(20,36)};c.part(plate,W);low(c,plate,1,S)
+    t=c.part({(x,y) for x in range(20,36) for y in range(42+eaten+dy,51+dy)}-{(20,42+dy),(35,42+dy)},(250,222,160,255));sugar=(255,140,176,255)
+    c.fill({p for p in t if p[1]-dy==48},(255,250,240,255));c.fill({p for p in t if p[1]-dy==50},(222,176,108,255))
+    c.fill({p for p in t if p[1]-dy<45 or p[1]-dy==45 and p[0]%4 in(0,1) or p[1]-dy==46 and p[0]%4==0},sugar)
+    c.fill({(x,42+dy) for x in range(20,36)}&t,(255,196,214,255));c.fill({(x,43+dy) for x in(22,26,33)}&t,(84,206,232,255));c.fill({(x,44+dy) for x in(24,30)}&t,YE)
+    if eaten: return
+    c.part({(x,y+dy) for x in(27,28) for y in(39,40,41)},(120,200,240,255));c.g[(27,40+dy)]=W
+    c.part({(27,37+dy),(28,37+dy),(28,36+dy)},(255,170,50,255));c.g[(27,37+dy)]=(255,240,150,255)
 def export(folder,animations,icon,size,drop=1):
     """Guarda las animaciones, en este orden, el icono de la bandeja y dónde va el gorro en cada fotograma. `drop` lo baja."""
     d=f'{CHARACTERS}/{folder}';os.makedirs(d,exist_ok=True);heads='# Lo escribe tools/draw: cuánto se mueve el gorro en cada fotograma, a la derecha y hacia abajo.\n'
-    for name,frames in zip(('awake','asleep','dancing','watching','gaming','gaming_music','happy','dizzy','dragged','landing','waking','looking','waving','stretching','hopping','eating','headphones','popcorn','controller','controller_music','cheering','petted'),animations,strict=True):
+    for name,frames in zip(('awake','asleep','dancing','watching','gaming','gaming_music','happy','dizzy','dragged','landing','waking','looking','waving','stretching','hopping','eating','headphones','popcorn','controller','controller_music','cheering','petted','walk_left','walk_right','cake'),animations,strict=True):
         assert all(0<=x<W_ and -TOP<=y<H_ for f in frames for x,y in f.g),(folder,name,'se sale del fotograma')
         save(f'{d}/{name}.png',frames,top=TOP)
         heads+=f'{name} = {[[x,y+drop] for x,y in map(moved_head,frames)]}\n'

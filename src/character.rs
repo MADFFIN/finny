@@ -18,6 +18,8 @@ pub struct Character {
     pub small_hat: bool,
     /// Contento, pero sin corazones: en las fiestas cae otra cosa.
     pub cheering: Animation,
+    /// Lo que come el día del cumpleaños en vez de lo suyo.
+    pub cake: Animation,
     awake: Animation,
     asleep: Animation,
     dancing: Animation,
@@ -25,7 +27,7 @@ pub struct Character {
     gaming: Animation,
     gaming_music: Animation,
     /// En el orden de `Reaction`.
-    reactions: [Animation; 11],
+    reactions: [Animation; 13],
     /// Sacar los audífonos, las palomitas, el mando y el mando con los audífonos puestos.
     transitions: [Animation; 4],
 }
@@ -144,11 +146,20 @@ impl Character {
             image: "cheering.png".into(),
             durations_ms: file.happy.durations_ms.clone(),
         };
+        let cake = AnimationFile {
+            image: "cake.png".into(),
+            durations_ms: file.eating.durations_ms.clone(),
+        };
+        let walk = |image: &str| AnimationFile {
+            image: image.into(),
+            durations_ms: vec![90; 8],
+        };
         let character = Self {
             id,
             icon: find(files, "icon.png")?.1,
             small_hat: file.small_hat,
             cheering: load(cheering)?,
+            cake: load(cake)?,
             awake: load(file.awake)?,
             asleep: load(file.asleep)?,
             dancing: load(file.dancing)?,
@@ -167,6 +178,8 @@ impl Character {
                 load(file.hopping)?,
                 load(file.eating)?,
                 load(file.petted)?,
+                load(walk("walk_left.png"))?,
+                load(walk("walk_right.png"))?,
             ],
             transitions: [
                 load(file.headphones)?,
@@ -186,6 +199,7 @@ impl Character {
             &character.watching,
             &character.gaming,
             &character.gaming_music,
+            &character.cake,
         ];
         let mut others = others
             .into_iter()
@@ -280,6 +294,7 @@ mod tests {
             ];
             let animations = states.map(|state| character.animation(state));
             let others = character.reactions.iter().chain(&character.transitions);
+            let others = others.chain([&character.cake]);
             for animation in animations.into_iter().chain(others) {
                 for frame in &animation.frames {
                     assert_eq!((frame.width, frame.height), (56, 68));

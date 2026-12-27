@@ -59,6 +59,15 @@ pub unsafe fn ask_name(owner: HWND, current: &str) -> Option<String> {
     unsafe { ask_text(owner, question, button, MAX_NAME, current) }
 }
 
+/// Pregunta el cumpleaños. Devuelve `None` si se cierra sin contestar.
+pub unsafe fn ask_birthday(owner: HWND, current: &str) -> Option<String> {
+    let question = tr(
+        "Día y mes, como 25/12 (vacío para no celebrarlo):",
+        "Day and month, like 25/12 (empty to turn it off):",
+    );
+    unsafe { ask_text(owner, question, tr("Guardar", "Save"), 10, current) }
+}
+
 /// Pregunta el canal de Twitch. Devuelve `None` si se cierra sin contestar.
 pub unsafe fn ask_channel(owner: HWND, current: &str) -> Option<String> {
     let question = tr(
@@ -241,14 +250,14 @@ unsafe extern "system" fn field_proc(
         match msg {
             WM_INITDIALOG => {
                 let build = || -> Result<()> {
-                    let font = set_up(hwnd, "Finny", 340, 136)?;
+                    let font = set_up(hwnd, "Finny", 400, 136)?;
                     state.font.set(font);
                     add(
                         hwnd,
                         w!("STATIC"),
                         state.question,
                         Default::default(),
-                        [16, 16, 308, 24],
+                        [16, 16, 368, 24],
                         0,
                         font,
                     )?;
@@ -259,7 +268,7 @@ unsafe extern "system" fn field_proc(
                         w!("EDIT"),
                         &text,
                         style,
-                        [16, 46, 308, 26],
+                        [16, 46, 368, 26],
                         NAME_FIELD,
                         font,
                     )?;
@@ -270,7 +279,7 @@ unsafe extern "system" fn field_proc(
                         w!("BUTTON"),
                         state.button,
                         BUTTON,
-                        [214, 88, 110, 32],
+                        [274, 88, 110, 32],
                         IDOK.0,
                         font,
                     )?;

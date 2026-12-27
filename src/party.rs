@@ -1,6 +1,6 @@
 //! Disfraces por fechas. Los dibujos salen de `tools/draw/parties.py`.
 use crate::{lang::tr, sprite::Sprite};
-use When::{Days, HolyWeek};
+use When::{Birthday, Days, HolyWeek};
 use std::error::Error;
 
 /// Filas que tienen los dibujos de las fiestas por encima del fotograma del personaje.
@@ -20,6 +20,8 @@ pub struct Party {
 
 #[derive(Debug, PartialEq)]
 enum When {
+    /// El día que haya puesto el usuario.
+    Birthday,
     /// Del primero al último, en mes y día.
     Days((u16, u16), (u16, u16)),
     /// Del lunes al Domingo de Pascua, que cambia cada año.
@@ -32,6 +34,12 @@ struct Art {
     small_hat: &'static [u8],
     effect: &'static [u8],
 }
+
+const BIRTHDAY: Art = Art {
+    hat: include_bytes!("../parties/birthday/hat.png"),
+    small_hat: include_bytes!("../parties/birthday/small_hat.png"),
+    effect: include_bytes!("../parties/birthday/effect.png"),
+};
 
 const NEW_YEAR: Art = Art {
     hat: include_bytes!("../parties/new_year/hat.png"),
@@ -69,7 +77,18 @@ const CHRISTMAS: Art = Art {
     effect: include_bytes!("../parties/christmas/effect.png"),
 };
 
+/// Si coinciden dos, gana la primera.
 static PARTIES: &[Party] = &[
+    Party {
+        when: Birthday,
+        hello: ("¡Feliz cumpleaños", "Happy birthday"),
+        phrases: &[
+            ("¡Hoy es tu día!", "It's your day!"),
+            ("¡Pide un deseo!", "Make a wish!"),
+            ("¿Quieres pastel?", "Want some cake?"),
+        ],
+        art: BIRTHDAY,
+    },
     Party {
         when: Days((12, 30), (12, 31)),
         hello: ("¡Felices fiestas", "Happy holidays"),
@@ -142,9 +161,55 @@ static PARTIES: &[Party] = &[
     },
 ];
 
+/// Mes y día.
+pub type Date = (u16, u16);
+
+/// La fecha de lo que escriba el usuario: el día y el mes, como «25/12».
+pub fn date(text: &str) -> Option<Date> {
+    let mut parts = text.trim().split(['/', '-', '.', ' ']);
+    let (day, month) = (parts.next()?.parse().ok()?, parts.next()?.parse().ok()?);
+    let days = match month {
+        2 => 29,
+        4 | 6 | 9 | 11 => 30,
+        1..=12 => 31,
+        _ => return None,
+    };
+    (parts.next().is_none() && (1..=days).contains(&day)).then_some((month, day))
+}
+
+/// La fecha con el nombre del mes, para que se note si se ha escrito al revés.
+pub fn spell((month, day): Date) -> String {
+    const MONTHS: [Both; 12] = [
+        ("enero", "January"),
+        ("febrero", "February"),
+        ("marzo", "March"),
+        ("abril", "April"),
+        ("mayo", "May"),
+        ("junio", "June"),
+        ("julio", "July"),
+        ("agosto", "August"),
+        ("septiembre", "September"),
+        ("octubre", "October"),
+        ("noviembre", "November"),
+        ("diciembre", "December"),
+    ];
+    let (spanish, english) = MONTHS[month as usize - 1];
+    tr(format!("{day} de {spanish}"), format!("{english} {day}"))
+}
+
 /// La fiesta de ese día, si hay.
-pub fn on(year: u16, month: u16, day: u16) -> Option<&'static Party> {
+pub fn on(year: u16, month: u16, day: u16, birthday: Option<Date>) -> Option<&'static Party> {
+    // Quien nació un 29 de febrero lo celebra el 28 los años que no lo tienen.
+    let leap = year.is_multiple_of(4) && !year.is_multiple_of(100) || year.is_multiple_of(400);
+    let birthday = birthday.map(|date| {
+        if date == (2, 29) && !leap {
+            (2, 28)
+        } else {
+            date
+        }
+    });
     PARTIES.iter().find(|party| match party.when {
+        Birthday => birthday == Some((month, day)),
         Days(from, to) => (from..=to).contains(&(month, day)),
         // Solo cae en marzo o abril: los dos se cuentan desde el 1 de marzo.
         HolyWeek => {
@@ -170,6 +235,10 @@ impl Party {
     /// Sustituye al «¡Hola» del saludo.
     pub fn hello(&self) -> &'static str {
         tr(self.hello.0, self.hello.1)
+    }
+
+    pub fn is_birthday(&self) -> bool {
+        self.when == Birthday
     }
 
     pub fn phrase(&self, random: u64) -> &'static str {
@@ -234,7 +303,7 @@ mod tests {
 
     #[test]
     fn each_party_has_its_days() {
-        let hello = |year, month, day| on(year, month, day).map(|party| party.hello.0);
+        let hello = |year, month, day| on(year, month, day, None).map(|party| party.hello.0);
         assert_eq!(hello(2026, 12, 29), None);
         assert_eq!(hello(2026, 12, 30), Some("¡Felices fiestas"));
         assert_eq!(hello(2026, 12, 31), Some("¡Felices fiestas"));
@@ -250,10 +319,42 @@ mod tests {
     }
 
     #[test]
+    fn the_birthday_wins_over_everything() {
+        let birthday = |year, month, day, date| {
+            on(year, month, day, Some(date)).is_some_and(Party::is_birthday)
+        };
+        assert!(birthday(2027, 5, 3, (5, 3)));
+        assert!(!birthday(2027, 5, 4, (5, 3)));
+        assert!(birthday(2026, 12, 25, (12, 25)));
+        assert!(!birthday(2026, 12, 24, (12, 25)));
+        // Un 29 de febrero: ese día si lo hay y, si no, el 28.
+        assert!(birthday(2028, 2, 29, (2, 29)));
+        assert!(!birthday(2028, 2, 28, (2, 29)));
+        assert!(birthday(2027, 2, 28, (2, 29)));
+        assert!(birthday(2100, 2, 28, (2, 29)));
+    }
+
+    #[test]
+    fn understands_a_day_and_a_month() {
+        for text in ["25/12", " 25-12 ", "25.12", "25 12"] {
+            assert_eq!(date(text), Some((12, 25)), "{text}");
+        }
+        assert_eq!(date("05/03"), Some((3, 5)));
+        assert_eq!(date("29/2"), Some((2, 29)));
+        for text in [
+            "", "25", "12/25", "31/4", "30/2", "0/1", "1/0", "1/2/2000", "a/b", "-1/2",
+        ] {
+            assert_eq!(date(text), None, "{text}");
+        }
+        assert_eq!(spell((12, 25)), "25 de diciembre");
+    }
+
+    #[test]
     fn easter_moves_every_year() {
         let days = |year| {
             let all = (1..=12).flat_map(|month| (1..=31).map(move |day| (month, day)));
-            let mut days = all.filter(|&(m, d)| on(year, m, d).is_some_and(|p| p.when == HolyWeek));
+            let mut days =
+                all.filter(|&(m, d)| on(year, m, d, None).is_some_and(|p| p.when == HolyWeek));
             (days.next().unwrap(), days.next_back().unwrap())
         };
         assert_eq!(days(2024), ((3, 25), (3, 31)));

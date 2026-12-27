@@ -1,7 +1,7 @@
 """El zorro, el mapache, el capibara y los gatos. Para otro pelaje, añade una entrada a `CATS` y a `FOLDERS`."""
 import math
 from functools import partial
-import base,panda as o
+import base,side,panda as o
 from base import C,poly,m,outline,ell,low,over,note,zed,centered,export
 
 WH=(255,255,255,255);ID=lambda z:z
@@ -321,6 +321,50 @@ def eating(s,food,eaten,dy=0,up=0,eyes='open',mouth='w'):
     c=C();tail(c,s);torso(c,s);feet(c,s);head(c,s,0,dy,eyes,mouth,-dy if s is CAP else 0);food(c,eaten,-up)
     for right in(False,True): arm(c,s,'hold',right,-up,-2 if right else 2)
     food(c,eaten,-up,True);return fin(c,s)
+# ---------- de perfil ----------
+def side_mouth(c,s,x,y): c.fill({(x,y),(x-1,y+1),(x-2,y+1),(x-3,y)},s.mouth)
+def side_cat(s,c):
+    near,far=poly([(9.5,17),(10,4.5),(12,3),(22.5,10.5),(20.5,17)]),poly([(31,13),(39,3),(41,4.5),(43,17)])
+    put(c,far,s.ear2 or (s.ear if s.ear!=s.B else s.N),s.K);put(c,near,s.ear,s.K);c.fill(poly([(12.5,15),(13,8),(19,12.5),(17.5,16)]),s.inn)
+    H=ell(26.5,21.8,17.4,12.6,2.35)|ell(41.5,27.2,5.4,4.6);side.skull(c,H,s.B,s.N)
+    if s is CATS['negro'] or s.muz: c.fill(ell(41.5,28,5,3.4)&H,s.muz or s.W)
+    if s is CATS['siames']: c.fill(ell(40,24.5,8.6,8.4)&H,h('6b4a40'));c.fill(ell(42,26.5,6,5.4)&H,h('533730'))
+    if s is CATS['esmoquin']: c.fill({p for p in H if p[1]>=26 and p[0]>58-p[1]},LT)
+    if s is CATS['calico']: c.fill({p for p in H if (p[0]-13)**2/130+(p[1]-13)**2/95<1},ORG);c.fill({p for p in H if (p[0]-37)**2/70+(p[1]-10)**2/45<1},BLK)
+    if s in(CATS['naranja'],CATS['gris']): c.fill({(x,y) for x,y1 in((22,14),(26,15),(30,14)) for y in range(9,y1)}&H|{(x,y) for y in(19,23) for x in range(9,14)}&H,TB['gris' if s is CATS['gris'] else 'naranja'])
+    side.eye(c,35.5,21,3,3.7,s.eye);c.fill({(45,25),(46,25),(47,25),(46,26)},s.nose);side_mouth(c,s,45,29);c.fill({(37,27),(36,27),(35,26),(37,29),(36,29),(35,30)},s.whi)
+def side_fox(s,c):
+    put(c,poly([(31,13),(39.5,1.6),(41.5,3),(43,17)]),s.K2,s.K)
+    near=poly([(9,18),(9,3),(11,1.2),(23,11),(20.5,18)]);put(c,near,s.B,s.K);c.fill({p for p in near if p[1]<8},s.K2);c.fill(poly([(12,15),(12,7),(19,12.5),(17.5,16)]),s.inn)
+    H=ell(26.5,21.6,17.6,12.4,2.2)|poly([(38,17),(50.5,25.5),(50.5,28.5),(46,31.5),(38,34)])|poly([(10,22),(6.6,28),(12,31),(18,33)]);side.skull(c,H,s.B,s.N)
+    w=poly([(18,35),(30,28.5),(40,26.6),(52,27.4),(52,30),(40,35)])&H;c.fill(w,s.W);c.fill({p for p in w if (p[0],p[1]+2) not in H},s.S)
+    side.eye(c,36,20.5,2.2,3.1);c.fill({(x,y) for x in(48,49,50) for y in(25,26)}|{(49,24),(50,27)},s.K);c.fill({(46,29),(45,29),(44,30),(43,30)},s.mouth)
+def side_coon(s,c):
+    for x in(38,13.5): e=ell(x,10.5,4.7,5.4,2.2);put(c,e,s.W,s.K);c.fill(ell(x+.4,11.2,2.6,3.3,2.2),s.K2)
+    H=ell(26.5,21.6,17.5,12.4,2.15)|ell(42,27,6.6,4.8,2.1)|poly([(10,22),(6.6,28),(12,31),(18,33)]);side.skull(c,H,s.B,s.N)
+    c.fill(poly([(25,19),(30,13.5),(38,13),(47,20),(48,24),(28,24)])&H,s.W);c.fill(poly([(24,27),(30,17),(37,15.5),(43,20),(45,24),(38,27.5),(28,29.5)])&H,s.M)
+    c.fill({p for p in H if p[1]>=28 and p[0]>24 or p[0]>41 and p[1]>=25},s.W);c.fill({p for p in H if p[0]>24 and (p[0],p[1]+2) not in H},s.S)
+    side.eye(c,36,21.5,2.6,3.2);c.fill({(x,y) for x in(46,47,48) for y in(24,25)}|{(47,26)},s.K);side_mouth(c,s,46,29)
+def side_capy(s,c):
+    for x in(33,16): put(c,ell(x,10.8,3.4,3.2),s.N,s.K);c.fill(ell(x+.3,11.4,1.7,1.7),s.K2)
+    H=ell(26.5,22,16.8,12.6,3.2)|ell(40.5,25.6,9,8.6,3);side.skull(c,H,s.B,s.N);mz=ell(43,26,6.6,7.4,2.8)&H;c.fill(mz,s.muz);c.fill({p for p in mz if (p[0],p[1]+2) not in H},s.N)
+    c.fill({(x,20) for x in range(30,37)}|{(x,21) for x in range(31,36)}|{(x,22) for x in range(32,35)},s.K);c.fill({(x,19) for x in range(30,37)},s.lid);c.g[(34,21)]=WH
+    c.fill({(47,22),(46,22),(46,23)},s.K);side_mouth(c,s,47,29);c.fill(ell(33,26.5,2.2,1.3),s.P);orange(c,s)
+def side_tail(s,c,wag):
+    if s is CAP: return
+    if s in(FOX,COON): T=tubet([(16,51),(3,56),(5+wag*.4,44),(7+wag,35)],lambda t:FT(t)*.86)
+    else: T=tubet([(17,51),(2,54),(4,44),(10+wag,40),(4-wag,33)],lambda t:2.4-.6*t)
+    paint_tail(c,s,{p:t for p,t in T.items() if p[0]>0})
+def side_look(s):
+    foot=s.pat and s.pat('foot',(20,50),'B') or s.B
+    if s is CAP: foot=h('7a4e30')
+    if s in(CATS['naranja'],CATS['gris']): foot=s.B
+    if s is CATS['negro']: foot=s.W
+    paw=foot if s in(FOX,COON,CATS['siames'],CATS['esmoquin'],CATS['negro']) else s.B
+    def torso(c,t,dy):
+        if s is CATS['calico']: c.fill({p for p in t if p[0]<24 and p[1]<46+dy},ORG)
+    head_={FOX:side_fox,COON:side_coon,CAP:side_capy}.get(s,side_cat)
+    return dict(fur=s.B,shade=s.N,belly=s.W,foot=foot,paw=paw,limb=s.B,head=partial(head_,s),tail=partial(side_tail,s),torso=torso)
 FOOD={FOX:base.drumstick,COON:base.cookie,CAP:base.melon}  # los demás, gatos: pescado
 def build(s):
     setup(s);cap=s is CAP
@@ -333,7 +377,7 @@ def build(s):
     WA=[watch(s),watch(s,'hold',1,'gulp',1,-2),watch(s,'eat',1,'w',1),watch(s,'hold',0,'chew',1),watch(s,'hold',1,'chew',1,-1),watch(s,'hold',0,'chew',1),watch(s,'hold',1,'chew',1,-1)]
     GA=[game(s),game(s,l=1),game(s),game(s,r=1),game(s,tongue=True,w=-2),game(s,tongue=True,r=1,w=-2),game(s,-1,0,tongue=True,tilt=-1,w=-3),game(s,1,0,tongue=True,tilt=1),game(s,eyes='shut')]
     GM=[game(s,-1,0,music=True,w=1),game(s,0,1,l=1,music=True,w=-2,notes=[(49,1)]),game(s,1,0,music=True,w=-4),game(s,0,1,r=1,music=True,w=-2,notes=[(1,1)])]
-    return [AW,SL,DA,WA,GA,GM]+o.reactions(partial(react,s),lambda *a:fin(lying(s,*a),s),5)+o.idles(partial(react,s),partial(eating,s),FOOD.get(s,base.fish))+o.transitions(partial(step,s),1 if cap else -1)+[o.cheering(partial(react,s)),o.petted(partial(react,s),5)]
+    return [AW,SL,DA,WA,GA,GM]+o.reactions(partial(react,s),lambda *a:fin(lying(s,*a),s),5)+o.idles(partial(react,s),partial(eating,s),FOOD.get(s,base.fish))+o.transitions(partial(step,s),1 if cap else -1)+[o.cheering(partial(react,s)),o.petted(partial(react,s),5)]+side.both(side_look(s),27,6 if cap else 14)+[o.meal(partial(react,s),partial(eating,s),base.cake)]
 # carpeta de cada uno en `characters`
 FOLDERS=dict(raccoon=COON,fox=FOX,capybara=CAP,cat_black=CATS['negro'],cat_orange=CATS['naranja'],cat_siamese=CATS['siames'],cat_tuxedo=CATS['esmoquin'],cat_calico=CATS['calico'],cat_gray=CATS['gris'])
 if __name__=='__main__':

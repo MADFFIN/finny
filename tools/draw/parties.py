@@ -120,7 +120,22 @@ def christmas():
         if i%4==0: piece(c,shape(('.#.','###','.#.'),x,y),EW,ICE)
         else: c.fill({(x,y),(x+1,y),(x,y+1),(x+1,y+1)} if i%2 else {(x,y)},EW);c.g[(x+i%2,y+i%2)]=ICE if i%2 else EW
     return hat,small,rain(3,30,3,(3.5,5.5),draw)
-for name,party in dict(new_year=new_year,valentine=valentine,easter=easter,halloween=halloween,day_of_the_dead=dead,christmas=christmas).items():
+# Cumpleaños: cucurucho azul con lunares, y confeti y globos que suben
+BL,BD=(84,184,240,255),(44,128,204,255)
+def birthday():
+    hat=C();g=poly([(17.4,9),(26.6,-10),(28.4,-10),(37.6,9)]);hat.part(g,BL);hat.fill({p for p in g if (p[0]+1,p[1]) not in g or (p[0]+2,p[1]) not in g},BD)
+    for x,y,k in((23,5,YE),(29,6,PK),(26,0,W),(30,-1,YE),(27,-5,PK),(33,3,W),(19,7,W)): hat.fill({(x,y),(x+1,y),(x,y+1),(x+1,y+1)}&g,k)
+    frill={(x,y) for x in range(16,40) for y in(8,9,10) if y<10 or x%3};hat.part(frill,YE);low(hat,frill,1,YD)
+    hat.part(hat.el(27.5,-11.5,2.9,2.9),PK);hat.fill({(26,-13),(27,-13),(26,-12)},(255,200,220,255));low(hat,hat.el(27.5,-11.5,2.9,2.9),1,PD)
+    small=C();q=poly([(23.4,2),(27.2,-8),(28.8,-8),(32.6,2)]);small.part(q,BL);small.fill({p for p in q if (p[0]+1,p[1]) not in q},BD);small.fill({(26,-1),(29,-3)},YE);small.fill({(29,0),(27,-4)},W)
+    small.part({(x,2) for x in range(23,33)},YE);small.part({(27,-9),(28,-9),(27,-10),(28,-10)},PK)
+    paper=rain(5,26,2,(6,8.5),lambda c,x,y,i,n:c.fill(({(x,y),(x+1,y)},{(x,y),(x+1,y),(x,y+1),(x+1,y+1)},{(x,y),(x,y+1)})[(n+i)%3],(YE,PK,CY,GR,W)[i%5]))
+    def balloon(c,x,y,i,n):
+        y=14-y;b=shape(('.###.','#####','#####','#####','.###.','..#..'),x,y);k,d=((PK,PD),(BL,BD),(YE,YD),(GR,(70,170,90,255)))[i%4]
+        piece(c,b,k);low(c,b,1,d);c.g[(x+1,y+1)]=W;c.fill({(x+2+(j+n)%2,y+7+j) for j in range(3)},W)
+    for a,b in zip(paper,rain(12,5,6,(5,7),balloon)): a.g.update(b.g)
+    return hat,small,paper
+for name,party in dict(birthday=birthday,new_year=new_year,valentine=valentine,easter=easter,halloween=halloween,day_of_the_dead=dead,christmas=christmas).items():
     d=f'{PARTIES}/{name}';os.makedirs(d,exist_ok=True);hat,small,effect=party()
     assert all(0<=x<56 and -TOP<=y<60 for c in(hat,small,*effect) for x,y in c.g),(name,'se sale del dibujo')
     save(f'{d}/hat.png',[hat],top=TOP);save(f'{d}/small_hat.png',[small],top=TOP);save(f'{d}/effect.png',effect,top=TOP)

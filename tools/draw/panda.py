@@ -1,4 +1,5 @@
 """El panda. Su mitad izquierda sale píxel a píxel de la imagen elegida como diseño."""
+import side
 from base import *
 
 # K contorno, B pelo oscuro, N su sombra, W blanco, S su sombra, P mejillas
@@ -225,15 +226,17 @@ def eating(food,eaten,dy=0,up=0,eyes='open',mouth='w'):
     c=C();torso(c);feet(c);head(c,0,dy,eyes,mouth);food(c,eaten,-up)
     for f in(lambda z:z,m): arm(c,f({(x+2,y-up) for x,y in POSE['hold']}))
     food(c,eaten,-up,True);return finish(end(c),0,())
+def meal(react,eating,food):
+    e=lambda *a,**k:eating(food,*a,**k)
+    return [e(0),e(0,1,1,mouth='gulp'),e(3,0,0,mouth='chew'),e(3,1,0,'shut','chew'),e(3,0,0,mouth='chew'),e(3,2,2,mouth='gulp'),e(7,0,0,mouth='chew'),e(7,1,0,'shut','chew'),e(7,0,0,mouth='chew'),react(0,0,0,'happy','open')]
 def idles(react,eating,food):
     """Lo que hace solo: mirar a los lados, saludar, estirarse, un saltito y comer."""
-    e=lambda *a,**k:eating(food,*a,**k)
     return [
         [react(0,-1,0,'left','w'),react(0,0,0,'shut','w'),react(0,1,0,'right','w'),react(0,0,0,'shut','w')],
         [react(0,0,0,'open','w',R='mid'),react(0,1,0,R='up'),react(0,1,0,R='wave'),react(0,1,0,R='up'),react(0,1,0,R='wave'),react(0,1,0,R='up'),react(0,0,0,'open','w',R='mid')],
         [react(0,0,1,'half','w','mid','mid'),react(0,0,-1,'shut','yawn','up','up'),react(0,-2,-1,'shut','yawn','up','up'),react(0,2,-1,'shut','yawn','up','up'),react(0,0,1,'shut','w','mid','mid'),react(0,0,0,'happy','w')],
         [react(0,0,2,'open','w'),react(4,0,-1,'open','open','mid','mid'),react(6,0,0,'open','open','up','up'),react(3,0,0,'open','open','mid','mid'),react(0,0,2,'shut','w','mid','mid'),react(0,0,0,'open','w')],
-        [e(0),e(0,1,1,mouth='gulp'),e(3,0,0,mouth='chew'),e(3,1,0,'shut','chew'),e(3,0,0,mouth='chew'),e(3,2,2,mouth='gulp'),e(7,0,0,mouth='chew'),e(7,1,0,'shut','chew'),e(7,0,0,mouth='chew'),react(0,0,0,'happy','open')]]
+        meal(react,eating,food)]
 # sacar las cosas antes de usarlas; para guardarlas, la app lo hace al revés
 def item(kind,dx,dy):
     t=C();{'phones':lambda:phones(t,0,0),'bucket':lambda:bucket(t),'glasses':lambda:glasses(t,6),'pad':lambda:pad(t)}[kind]()
@@ -263,6 +266,12 @@ def transitions(step,side=1):
         [step(side,1,look,**{near:'mid'}),step(side,2,look,**{near:'mid'},back=('bucket',14*side,3)),step(side,0,look,'open',**{near:'mid'},back=('bucket',19*side,-1)),
          step(0,2,'happy',**F,**pop),step(0,1,'open','w','hold','eat',glasses=10,**pop),step(0,-1,'shut','w','hold','eat',glasses=4,**pop),step(0,1,'open','w','hold','eat',glasses=0,**pop)],
         pad(None),pad(0)]
+def side_head(c):
+    for x,y in((12.5,11.5),(38,10.5)): c.part(c.el(x,y,5,5),B);c.fill(c.el(x+.5,y+1.5,2.4,2.4),N)
+    side.skull(c,ell(27,21.5,17.6,12.6)|ell(41.5,26.5,5,4.4),W,S)
+    c.fill(c.el(36,21,4.6,5.4,25),B);side.eye(c,37,20.5,2,2.6)
+    c.fill({(44,24),(45,24),(46,24),(45,25),(46,25)},K);c.fill({(44,28),(43,29),(42,29),(41,28)},K);c.fill(c.el(32,28,2.8,1.8),P)
+SIDE=dict(fur=W,shade=S,belly=W,foot=B,paw=B,limb=B,head=side_head,tail=lambda c,wag:c.part(c.el(15.5,50,3,3),B),torso=lambda c,t,dy:c.fill({p for p in t if p[1]<39+dy},B))
 AW=[awake('open'),awake('shut'),awake('open'),awake('left')]
 SL=[asleep(0,[zed(45,23,4)]),asleep(1,[zed(45,22,4),zed(49,13,6)])]
 DA=[dance(-2,0,'down','up','L',[(49,3)]),dance(0,1,'mid','mid',None,[(50,1)]),dance(2,0,'up','down','R',[(2,3)]),dance(0,1,'mid','mid',None,[(1,1)]),dance(0,-1,'up','up',None,[(1,4),(49,4)]),dance(0,1,'mid','mid',None,[(1,2),(49,2)])]
@@ -270,4 +279,4 @@ WA=[watch(),watch('hold',1,'gulp',1),watch('eat',1,'w',1),watch('hold',0,'chew',
 GA=[game(),game(l=1),game(),game(r=1),game(tongue=True),game(tongue=True,r=1),game(-1,0,tongue=True,tilt=-1),game(1,0,tongue=True,tilt=1),game(eyes='shut')]
 GM=[game(-1,0,music=True,notes=[(50,3)]),game(0,1,l=1,music=True,notes=[(50,1)]),game(1,0,music=True,notes=[(1,3)]),game(0,1,r=1,music=True,notes=[(1,1)])]
 if __name__=='__main__':
-    i=C();head(i);export('panda',[AW,SL,DA,WA,GA,GM]+reactions(react,lying)+idles(react,eating,bamboo)+transitions(step)+[cheering(react),petted(react)],centered(i,40),40,0)
+    i=C();head(i);export('panda',[AW,SL,DA,WA,GA,GM]+reactions(react,lying)+idles(react,eating,bamboo)+transitions(step)+[cheering(react),petted(react)]+side.both(SIDE,27,14)+[meal(react,eating,cake)],centered(i,40),40,0)

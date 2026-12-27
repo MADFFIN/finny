@@ -13,13 +13,16 @@ use crate::{
     state::{self, Clicks, Reaction, Sound, State, Step, Strokes},
     tray, twitch,
     update::Updater,
+    walk,
 };
 use std::{
     cell::{Cell, OnceCell, RefCell},
+    collections::VecDeque,
     error::Error,
     fs,
     hash::{BuildHasher, Hasher, RandomState},
     path::{Path, PathBuf},
+    sync::mpsc,
     time::{Duration, Instant},
 };
 use windows::{
@@ -32,7 +35,8 @@ use windows::{
         UI::HiDpi::*,
         UI::Input::KeyboardAndMouse::*,
         UI::Shell::{
-            NIM_ADD, NIM_MODIFY, QUNS_RUNNING_D3D_FULL_SCREEN, SHQueryUserNotificationState,
+            NIM_ADD, NIM_MODIFY, QUNS_ACCEPTS_NOTIFICATIONS, QUNS_RUNNING_D3D_FULL_SCREEN,
+            SHQueryUserNotificationState,
         },
         UI::WindowsAndMessaging::*,
     },
@@ -63,8 +67,13 @@ const TIMER_ACTION: usize = 5;
 /// Deja de bailar porque se lo pidieron en el chat.
 const TIMER_DANCE: usize = 6;
 const DANCE_MS: u32 = 8000;
+/// Mira si ya puede dar las gracias por lo siguiente.
+const TIMER_THANKS: usize = 7;
 /// Lo mínimo entre dos comandos del chat, para que uno muy rápido no lo vuelva loco.
 const REQUEST_GAP: Duration = Duration::from_secs(5);
+
+/// Lo mínimo entre dos paseos.
+const WALK_GAP: Duration = Duration::from_secs(3 * 60);
 
 /// Filas del dibujo, desde arriba, donde cuenta como acariciarle la cabeza.
 const HEAD_ROWS: i32 = 44;
@@ -73,7 +82,7 @@ const HEAD_ROWS: i32 = 44;
 const WM_SOUND: u32 = WM_APP + 2;
 /// Hay una versión nueva descargada y comprobada.
 const WM_UPDATE: u32 = WM_APP + 3;
-/// Llega del hilo del chat: `wparam` es un aviso de `twitch::watch`.
+/// El hilo del chat ha dejado algo en `App::notices`.
 const WM_CHAT: u32 = WM_APP + 4;
 
 struct App {
@@ -82,12 +91,18 @@ struct App {
     character_file: PathBuf,
     /// Cómo llamar al usuario. Si no existe, aún no se le ha preguntado.
     name_file: PathBuf,
+    /// Su cumpleaños, en día y mes. Si no existe, no lo ha puesto.
+    birthday_file: PathBuf,
+    birthday: Cell<Option<party::Date>>,
     /// Si existe, el usuario ha apagado las actualizaciones.
     updates_off: PathBuf,
     updater: Option<Updater>,
     /// Canal de Twitch cuyo chat lee. Si no existe, no se conecta.
     twitch_file: PathBuf,
     twitch: RefCell<Option<twitch::Reader>>,
+    notices: RefCell<Option<mpsc::Receiver<twitch::Notice>>>,
+    /// Suscripciones y raids que aún no ha agradecido.
+    thanks: RefCell<VecDeque<twitch::Thanks>>,
     /// El usuario acaba de poner el canal: hay que decirle que ya funciona.
     greet_chat: Cell<bool>,
     last_request: Cell<Option<Instant>>,
@@ -122,6 +137,11 @@ struct App {
     strokes: Cell<Strokes>,
     /// Lo último que hizo por su cuenta.
     last_action: Cell<Option<Reaction>>,
+    /// Si existe, el usuario no quiere que pasee.
+    walk_off: PathBuf,
+    last_walk: Cell<Instant>,
+    /// Hasta qué `left` va de paseo. Se vacía al volver a su sitio.
+    walk: Cell<Option<i32>>,
     /// El fotograma que se ve, ya ampliado y con el disfraz, y lo que este añade por arriba.
     shown: RefCell<Sprite>,
     above: Cell<usize>,
@@ -162,6 +182,7 @@ pub fn run(config: Config, root: &Path) -> std::result::Result<(), Box<dyn Error
     let position_file = root.join("position.txt");
     let character = Character::load_saved(&character_file)?;
     let size_file = root.join("size.txt");
+    let birthday_file = root.join("birthday.txt");
     let scale = saved_size(&size_file).unwrap_or(config.scale);
     unsafe {
         let first = &character.animation(State::Awake).frames[0];
@@ -171,10 +192,16 @@ pub fn run(config: Config, root: &Path) -> std::result::Result<(), Box<dyn Error
             character: RefCell::new(character),
             character_file,
             name_file: root.join("name.txt"),
+            birthday: Cell::new(party::date(
+                &fs::read_to_string(&birthday_file).unwrap_or_default(),
+            )),
+            birthday_file,
             updater: Updater::new(root, &root.join("updates_off.txt")),
             updates_off: root.join("updates_off.txt"),
             twitch_file: root.join("twitch.txt"),
             twitch: RefCell::new(None),
+            notices: RefCell::new(None),
+            thanks: RefCell::default(),
             greet_chat: Cell::new(false),
             last_request: Cell::new(None),
             dance: Cell::new(false),
@@ -196,6 +223,9 @@ pub fn run(config: Config, root: &Path) -> std::result::Result<(), Box<dyn Error
             clicks: Cell::default(),
             strokes: Cell::default(),
             last_action: Cell::new(None),
+            walk_off: root.join("walk_off.txt"),
+            last_walk: Cell::new(Instant::now()),
+            walk: Cell::new(None),
             frame: Cell::new(0),
             shown: RefCell::new(Sprite::blank(0, 0)),
             above: Cell::new(0),
@@ -363,7 +393,20 @@ unsafe fn greet(hwnd: HWND, app: &App) {
     let hour = unsafe { GetLocalTime() }.wHour;
     let hello = app.costume.borrow().as_ref().map(|c| c.party.hello());
     let text = phrases::greeting(hour, &load_name(app), hello, random());
-    unsafe { say(hwnd, app, &text) };
+    unsafe {
+        // Aunque suene algo: si no, quien pase el día con música no vería el pastel.
+        let free =
+            !app.gaming.get() && app.state.get() != State::Asleep && app.reaction.get().is_none();
+        if is_birthday(app) && free {
+            react(hwnd, app, Reaction::Eating);
+        }
+        say(hwnd, app, &text);
+    }
+}
+
+fn is_birthday(app: &App) -> bool {
+    let costume = app.costume.borrow();
+    costume.as_ref().is_some_and(|c| c.party.is_birthday())
 }
 
 fn load_name(app: &App) -> String {
@@ -394,6 +437,10 @@ unsafe fn chat(hwnd: HWND, app: &App, moment: Moment) -> bool {
     let text = match &*app.costume.borrow() {
         // La mitad de los clics. Con otros bits: los bajos deciden si habla y los altos, qué dice.
         Some(costume) if moment == Moment::Click && random & 1 << 16 != 0 => {
+            costume.party.phrase(random >> 32)
+        }
+        // Come pastel, no lo de siempre.
+        Some(costume) if moment == Moment::Eating && costume.party.is_birthday() => {
             costume.party.phrase(random >> 32)
         }
         _ => moment.phrase(app.character.borrow().id, random),
@@ -444,10 +491,17 @@ fn toggle(off_file: &Path) {
 
 /// Enseña un texto en una nube durante unos segundos, salvo si hay un juego delante.
 unsafe fn say(hwnd: HWND, app: &App, text: &str) {
+    if !app.gaming.get() {
+        unsafe { say_anyway(hwnd, app, text) };
+    }
+}
+
+/// Como `say`, pero también con un juego delante.
+unsafe fn say_anyway(hwnd: HWND, app: &App, text: &str) {
     unsafe {
         hide_bubble(hwnd, app);
         let mut finny = RECT::default();
-        if app.gaming.get() || GetWindowRect(hwnd, &mut finny).is_err() {
+        if GetWindowRect(hwnd, &mut finny).is_err() {
             return;
         }
         let corner = (finny.left, finny.top);
@@ -565,6 +619,7 @@ unsafe fn open_menu(hwnd: HWND, app: &App) {
         let options = tray::Options {
             twitch: app.twitch.borrow().is_some(),
             size: app.scale.get(),
+            walk: !app.walk_off.exists(),
             autostart,
             updates: app.updater.as_ref().map(|_| !app.updates_off.exists()),
         };
@@ -581,6 +636,7 @@ unsafe fn open_menu(hwnd: HWND, app: &App) {
                     greet(hwnd, app);
                 }
             }
+            Ok(Some(tray::Choice::Birthday)) => choose_birthday(hwnd, app),
             Ok(Some(tray::Choice::Twitch)) => choose_channel(hwnd, app),
             Ok(Some(tray::Choice::Autostart)) => {
                 if let Err(error) = autostart::set(!autostart) {
@@ -609,11 +665,53 @@ unsafe fn open_menu(hwnd: HWND, app: &App) {
                 }
                 greet(hwnd, app);
             }
+            Ok(Some(tray::Choice::Walk)) => toggle(&app.walk_off),
             Ok(Some(tray::Choice::Updates)) => toggle(&app.updates_off),
             Ok(Some(tray::Choice::Exit)) => {
                 let _ = DestroyWindow(hwnd);
             }
             Ok(None) | Err(_) => {}
+        }
+    }
+}
+
+/// Pregunta el cumpleaños y lo recuerda; vacío, lo olvida.
+unsafe fn choose_birthday(hwnd: HWND, app: &App) {
+    let current = fs::read_to_string(&app.birthday_file).unwrap_or_default();
+    let Some(text) = ask(app, || unsafe {
+        dialogs::ask_birthday(hwnd, current.trim())
+    }) else {
+        return;
+    };
+    let birthday = party::date(&text);
+    if birthday.is_none() && !text.is_empty() {
+        show_error(tr(
+            "No entiendo esa fecha. Escribe el día y el mes, como 25/12.",
+            "I don't understand that date. Type the day and the month, like 25/12.",
+        ));
+        return;
+    }
+    let saved = match birthday {
+        Some((month, day)) => fs::write(&app.birthday_file, format!("{day}/{month}")),
+        None if app.birthday_file.exists() => fs::remove_file(&app.birthday_file),
+        None => Ok(()),
+    };
+    if let Err(error) = saved {
+        show_error(&format!(
+            "{}: {error}",
+            tr("No puedo recordar la fecha", "I can't remember the date")
+        ));
+        return;
+    }
+    app.birthday.set(birthday);
+    unsafe {
+        change_costume(app);
+        show_frame(hwnd, app, app.frame.get());
+        if is_birthday(app) {
+            greet(hwnd, app);
+        } else if let Some(date) = birthday {
+            let noted = tr("¡Apuntado!", "Got it!");
+            say(hwnd, app, &format!("{noted} {}", party::spell(date)));
         }
     }
 }
@@ -655,12 +753,63 @@ fn read_chat(hwnd: HWND, app: &App) {
     let text = fs::read_to_string(&app.twitch_file).unwrap_or_default();
     let hwnd = hwnd.0 as usize;
     let reader = twitch::channel(&text).map(|channel| {
+        let (sender, receiver) = mpsc::channel();
+        app.notices.replace(Some(receiver));
         twitch::watch(channel, move |notice| {
+            // Falla si ya se lee otro canal: este aviso sobra.
+            let _ = sender.send(notice);
             let hwnd = HWND(hwnd as *mut _);
-            let _ = unsafe { PostMessageW(Some(hwnd), WM_CHAT, WPARAM(notice), LPARAM(0)) };
+            let _ = unsafe { PostMessageW(Some(hwnd), WM_CHAT, WPARAM(0), LPARAM(0)) };
         })
     });
     app.twitch.replace(reader);
+}
+
+/// Atiende lo que ha dejado el hilo del chat.
+unsafe fn read_notices(hwnd: HWND, app: &App) {
+    let next = || app.notices.borrow().as_ref()?.try_recv().ok();
+    while let Some(notice) = next() {
+        unsafe {
+            match notice {
+                twitch::Notice::Joined if app.greet_chat.take() => say(
+                    hwnd,
+                    app,
+                    tr("¡Ya leo tu chat!", "I can read your chat now!"),
+                ),
+                twitch::Notice::Joined => {}
+                twitch::Notice::Request(request) => obey(hwnd, app, request),
+                twitch::Notice::Thanks(thanks) => {
+                    app.thanks.borrow_mut().push_back(thanks);
+                    thank(hwnd, app);
+                }
+            }
+        }
+    }
+}
+
+/// Da las gracias por lo primero de la cola, también jugando: es cuando se está en directo.
+/// Si está ocupado o hablando, lo deja para dentro de un momento.
+unsafe fn thank(hwnd: HWND, app: &App) {
+    let busy = app.bubble.borrow().is_some()
+        || app.reaction.get().is_some()
+        || app.step.get().is_some()
+        || app.grab.get().is_some();
+    let next = if busy {
+        None
+    } else {
+        app.thanks.borrow_mut().pop_front()
+    };
+    unsafe {
+        if let Some(thanks) = next {
+            react(hwnd, app, thanks.reaction());
+            say_anyway(hwnd, app, &thanks.text());
+        }
+        if app.thanks.borrow().is_empty() {
+            let _ = KillTimer(Some(hwnd), TIMER_THANKS);
+        } else {
+            SetTimer(Some(hwnd), TIMER_THANKS, 500, None);
+        }
+    }
 }
 
 /// Hace lo que le piden en el chat, si no está ocupado con otra cosa.
@@ -730,6 +879,11 @@ unsafe fn go_home(hwnd: HWND, app: &App) -> Result<()> {
         let mut rect = RECT::default();
         GetWindowRect(hwnd, &mut rect)?;
         let (width, height) = (rect.right - rect.left, rect.bottom - rect.top);
+        // Se acabó el paseo.
+        app.walk.set(None);
+        if app.reaction.get().is_some_and(Reaction::is_walking) {
+            app.reaction.set(None);
+        }
         move_to(hwnd, app, home(app.saved.get(), width, height)?);
         Ok(())
     }
@@ -785,6 +939,9 @@ unsafe fn resize(hwnd: HWND, app: &App, scale: usize) -> std::result::Result<(),
     }
     unsafe {
         let (mut old, mut new) = (RECT::default(), RECT::default());
+        if app.walk.get().is_some() {
+            go_home(hwnd, app)?; // si no, se recordaría el sitio al que ha ido de paseo
+        }
         GetWindowRect(hwnd, &mut old)?;
         hide_bubble(hwnd, app);
         app.scale.set(scale);
@@ -805,10 +962,11 @@ unsafe fn resize(hwnd: HWND, app: &App, scale: usize) -> std::result::Result<(),
     Ok(fs::write(&app.size_file, scale.to_string())?)
 }
 
-/// Se pone el disfraz de hoy o se lo quita. Devuelve si ha empezado otra fiesta con el puesto.
+/// Se pone el disfraz de hoy o se lo quita. Devuelve si hay que felicitar: ha empezado el
+/// cumpleaños, u otra fiesta con el disfraz puesto.
 unsafe fn change_costume(app: &App) -> bool {
     let today = unsafe { GetLocalTime() };
-    let party = party::on(today.wYear, today.wMonth, today.wDay);
+    let party = party::on(today.wYear, today.wMonth, today.wDay, app.birthday.get());
     let before = app.costume.borrow().as_ref().map(|costume| costume.party);
     if party == before {
         return false;
@@ -819,7 +977,7 @@ unsafe fn change_costume(app: &App) -> bool {
         eprintln!("no se pudo disfrazar: {error}");
         None
     }));
-    party.is_some() && before.is_some()
+    party.is_some_and(|party| party.is_birthday() || before.is_some())
 }
 
 /// Dibuja un fotograma de la animación actual y programa el siguiente.
@@ -828,6 +986,9 @@ unsafe fn show_frame(hwnd: HWND, app: &App, mut index: usize) {
     let costume = app.costume.borrow();
     let reaction_of = |reaction| match reaction {
         Reaction::Happy if costume.is_some() => &character.cheering,
+        Reaction::Eating if costume.as_ref().is_some_and(|c| c.party.is_birthday()) => {
+            &character.cake
+        }
         _ => character.reaction(reaction),
     };
     if let Some(reaction) = app.reaction.get() {
@@ -840,6 +1001,11 @@ unsafe fn show_frame(hwnd: HWND, app: &App, mut index: usize) {
             app.reaction.set(None);
             index = 0;
         }
+    }
+    if let Some(goal) = app.walk.get()
+        && unsafe { walk_on(hwnd, app, goal) }
+    {
+        index = 0;
     }
     let mut back = false;
     let animation = if let Some(reaction) = app.reaction.get() {
@@ -941,12 +1107,95 @@ unsafe fn schedule_action(hwnd: HWND, app: &App, wait_ms: u32) {
     }
 }
 
+/// Sale a pasear si ya toca y no molesta. Devuelve si ha salido.
+unsafe fn start_walk(hwnd: HWND, app: &App) -> bool {
+    let busy = app.walk.get().is_some()
+        || app.bubble.borrow().is_some()
+        || app.asking.get()
+        || app.grab.get().is_some();
+    if busy || app.last_walk.get().elapsed() < WALK_GAP || app.walk_off.exists() {
+        return false;
+    }
+    let (mut finny, mut mouse) = (RECT::default(), POINT::default());
+    unsafe {
+        // Con algo a pantalla completa, Windows no acepta avisos.
+        let quiet = SHQueryUserNotificationState().is_ok_and(|s| s != QUNS_ACCEPTS_NOTIFICATIONS);
+        if quiet || GetWindowRect(hwnd, &mut finny).is_err() || GetCursorPos(&mut mouse).is_err() {
+            return false;
+        }
+        let area = monitor_area(MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST));
+        let pace = walk::PACE * app.scale.get() as i32;
+        let Some(goal) = walk::goal(finny, area, mouse, pace, random()) else {
+            return false;
+        };
+        app.walk.set(Some(goal));
+        app.last_walk.set(Instant::now());
+        react(hwnd, app, toward(goal - finny.left));
+    }
+    true
+}
+
+fn toward(distance: i32) -> Reaction {
+    if distance < 0 {
+        Reaction::WalkingLeft
+    } else {
+        Reaction::WalkingRight
+    }
+}
+
+/// Da un paso hacia `goal`. Al llegar, o si se cruza el ratón, se para a mirar, y en cuanto no
+/// tiene nada que hacer vuelve a su sitio. Devuelve si empieza otra animación.
+unsafe fn walk_on(hwnd: HWND, app: &App, goal: i32) -> bool {
+    let before = app.reaction.get();
+    let walking = before.is_some_and(Reaction::is_walking);
+    // Con algo en las manos no camina: lo que lleva no sale en esos dibujos.
+    let free = before.is_none() && app.pose.get() == State::Awake && app.step.get().is_none();
+    if !(walking || free) || app.grab.get().is_some() {
+        return false;
+    }
+    let (mut finny, mut mouse) = (RECT::default(), POINT::default());
+    unsafe {
+        if GetWindowRect(hwnd, &mut finny).is_err() || GetCursorPos(&mut mouse).is_err() {
+            return false;
+        }
+        let (width, height) = (finny.right - finny.left, finny.bottom - finny.top);
+        let Ok(home) = home(app.saved.get(), width, height) else {
+            return false;
+        };
+        let goal = if walking && app.state.get() == State::Awake {
+            goal
+        } else {
+            home.x
+        };
+        let pace = walk::PACE * app.scale.get() as i32;
+        let step = (goal - finny.left).clamp(-pace, pace);
+        finny.left += step;
+        finny.right += step;
+        app.walk.set(Some(goal));
+        if step == 0 && goal == home.x {
+            app.walk.set(None);
+            app.reaction.set(None);
+        } else if step == 0 || walk::near(mouse, finny, width / 4) {
+            app.walk.set(Some(home.x));
+            if walking {
+                app.reaction.set(Some(Reaction::Looking));
+            } // si no, sigue como estaba hasta que se aparte el ratón
+        } else {
+            let flags = SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE;
+            let _ = SetWindowPos(hwnd, None, finny.left, finny.top, 0, 0, flags);
+            app.reaction.set(Some(toward(step)));
+        }
+    }
+    app.reaction.get() != before
+}
+
 unsafe fn act(hwnd: HWND, app: &App) {
     try_update(app);
     let (action, wait) = state::next_action(app.last_action.get(), random());
     unsafe {
         schedule_action(hwnd, app, wait);
-        if app.state.get() == State::Awake && app.reaction.get().is_none() {
+        let calm = app.state.get() == State::Awake && app.reaction.get().is_none();
+        if calm && !start_walk(hwnd, app) {
             app.last_action.set(Some(action));
             react(hwnd, app, action);
             if action == Reaction::Eating {
@@ -1110,13 +1359,24 @@ unsafe fn update_state(hwnd: HWND, app: &App) {
         } else {
             app.sound.get()
         };
+        // También el saludo de una raid y el pastel: al abrirse, el vídeo o la música que ya
+        // sonaba llega justo después de felicitar y lo cortaba.
+        let must_end = |reaction: Reaction| {
+            reaction.is_answer()
+                || reaction == Reaction::Waving
+                || reaction.is_walking() // vuelve a su sitio antes de sacar nada
+                || reaction == Reaction::Eating && is_birthday(app)
+        };
         let state = state::decide(app.gaming.get(), sound, idle, app.sleep_after);
         let before = app.state.replace(state);
         if state != before {
             schedule_action(hwnd, app, state::next_wait(random()));
+            if app.gaming.get() && app.walk.get().is_some() {
+                let _ = go_home(hwnd, app); // sin cruzar el juego
+            }
             if before == State::Asleep && state == State::Awake {
                 react(hwnd, app, Reaction::Waking);
-            } else if !app.reaction.get().is_some_and(Reaction::is_answer) {
+            } else if !app.reaction.get().is_some_and(must_end) {
                 app.reaction.set(None);
                 // Si está sacando o guardando algo, antes lo termina.
                 if app.step.get().is_none() {
@@ -1127,7 +1387,12 @@ unsafe fn update_state(hwnd: HWND, app: &App) {
                 app.in_use_since.set(Instant::now());
             }
             if before == State::Asleep && state == State::Awake {
-                chat(hwnd, app, Moment::Waking);
+                // Puede que a medianoche no estuviera delante.
+                if is_birthday(app) {
+                    greet(hwnd, app);
+                } else {
+                    chat(hwnd, app, Moment::Waking);
+                }
             }
             try_update(app);
         }
@@ -1236,6 +1501,7 @@ extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM)
                 }
                 TIMER_BUBBLE => hide_bubble(hwnd, app),
                 TIMER_ACTION => act(hwnd, app),
+                TIMER_THANKS => thank(hwnd, app),
                 TIMER_DANCE => {
                     let _ = KillTimer(Some(hwnd), TIMER_DANCE);
                     app.dance.set(false);
@@ -1255,17 +1521,7 @@ extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM)
                 app.update_ready.set(true);
                 try_update(app);
             }),
-            WM_CHAT => with_app(|app| {
-                if let Some(request) = twitch::requested(wparam.0) {
-                    obey(hwnd, app, request);
-                } else if wparam.0 == twitch::JOINED && app.greet_chat.take() {
-                    say(
-                        hwnd,
-                        app,
-                        tr("¡Ya leo tu chat!", "I can read your chat now!"),
-                    );
-                }
-            }),
+            WM_CHAT => with_app(|app| read_notices(hwnd, app)),
             // Con el PC suspendido no se está usando.
             WM_POWERBROADCAST if wparam.0 as u32 == PBT_APMRESUMEAUTOMATIC => {
                 with_app(|app| app.in_use_since.set(Instant::now()));
@@ -1303,6 +1559,7 @@ extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM)
                             return;
                         }
                         app.dragging.set(true);
+                        app.walk.set(None); // su sitio será donde lo suelte
                         hide_bubble(hwnd, app); // no lo sigue
                         react(hwnd, app, Reaction::Dragged);
                     }

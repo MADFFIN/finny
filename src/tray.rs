@@ -36,11 +36,13 @@ pub unsafe fn remove(hwnd: HWND) {
 pub enum Choice {
     Character,
     Name,
+    Birthday,
     Twitch,
     /// Píxeles de pantalla por cada píxel del dibujo.
     Size(usize),
     /// Si es en inglés.
     Language(bool),
+    Walk,
     Autostart,
     Updates,
     Exit,
@@ -60,6 +62,7 @@ pub struct Options {
     pub twitch: bool,
     /// Como en `Choice::Size`.
     pub size: usize,
+    pub walk: bool,
     pub autostart: bool,
     /// `None` si esta copia no se actualiza sola: no sale en el menú.
     pub updates: Option<bool>,
@@ -75,6 +78,7 @@ pub unsafe fn show_menu(hwnd: HWND, options: Options) -> Result<Option<Choice>> 
         };
         add(menu, MF_STRING, 1, "Elegir mascota…", "Choose pet…")?;
         add(menu, MF_STRING, 2, "Cambiar nombre…", "Change name…")?;
+        add(menu, MF_STRING, 7, "Mi cumpleaños…", "My birthday…")?;
         let twitch = check(options.twitch);
         add(menu, twitch, 6, "Chat de Twitch…", "Twitch chat…")?;
         AppendMenuW(menu, MF_SEPARATOR, 0, None)?;
@@ -96,6 +100,7 @@ pub unsafe fn show_menu(hwnd: HWND, options: Options) -> Result<Option<Choice>> 
         add(languages, check(english), 21, "English", "English")?;
         let title = "Idioma / Language"; // que lo encuentre quien no entienda el otro
         add(menu, MF_POPUP, languages.0 as usize, title, title)?;
+        add(menu, check(options.walk), 8, "Pasear", "Go for walks")?;
         let autostart = check(options.autostart);
         add(
             menu,
@@ -126,6 +131,8 @@ pub unsafe fn show_menu(hwnd: HWND, options: Options) -> Result<Option<Choice>> 
             4 => Some(Choice::Updates),
             5 => Some(Choice::Exit),
             6 => Some(Choice::Twitch),
+            7 => Some(Choice::Birthday),
+            8 => Some(Choice::Walk),
             size @ 11..=14 => Some(Choice::Size(size as usize - 10)),
             20 => Some(Choice::Language(false)),
             21 => Some(Choice::Language(true)),

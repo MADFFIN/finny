@@ -19,6 +19,7 @@ mod state;
 mod tray;
 mod twitch;
 mod update;
+mod walk;
 mod window;
 
 use std::{env, error::Error};

@@ -1,7 +1,8 @@
 """El ajolote. Usa el cuerpo y las poses del panda con otra cabeza y otros colores.
 
 Cambia los colores del módulo `panda`: no se puede cargar junto a `animals`."""
-import base,panda as o
+import math
+import base,side,panda as o
 from base import C,poly,m,outline,ell,low,over,note,zed,export
 
 K=(58,18,44,255);PK=(255,176,196,255);PS=(232,132,164,255);BE=(255,232,232,255);BS=(246,204,212,255)
@@ -143,6 +144,17 @@ DA=[dance(-2,0,'down','up','L',[(49,-5)],-2,0),dance(0,1,'mid','mid',None,[(50,-
 WA=[watch(),watch('hold',1,'gulp',1,-2,-2),watch('eat',1,'w',1,1),watch('hold',0,'chew',1),watch('hold',1,'chew',1,1),watch('hold',0,'chew',1),watch('hold',1,'chew',1,1)]
 GA=[game(),game(l=1),game(),game(r=1),game(tongue=True,w=-2),game(tongue=True,r=1,w=-2),game(-1,0,tongue=True,tilt=-1,d=-1,w=-2),game(1,0,tongue=True,tilt=1,d=-1),game(eyes='shut',d=1)]
 GM=[game(-1,0,music=True,d=-2),game(0,1,l=1,music=True,notes=[(49,1)],d=3,w=-2),game(1,0,music=True,d=-2,w=-4),game(0,1,r=1,music=True,notes=[(1,1)],d=3,w=-2)]
+def side_head(c):
+    for x0,y0,x1,y1,w in((36,12,41,3.2,1.6),)+tuple(GILLS):
+        L=math.hypot(x1-x0,y1-y0);ux,uy=(x1-x0)/L,(y1-y0)/L;s=branch(x0,y0,x1,y1,w)
+        for t,k in FR: A,B=x0+(x1-x0)*t,y0+(y1-y0)*t;s|=branch(A,B,A-uy*k+ux*1.4,B+ux*k+uy*1.4+.4,.95)
+        s={p for p in s if p[0]>=1 and p[1]>=1};put(c,s,G);c.fill({p for p in s if (p[0],p[1]+1) not in s},GS);c.fill(branch(x0,y0,x1-1.5*ux,y1-1.5*uy,.6)&s,GL)
+    side.skull(c,ell(28.5,21.4,18.4,13.2,2.3),PK,PS);side.eye(c,38.5,20,2.5,3.3)
+    c.fill({(46,23),(45,24),(44,25),(43,25),(42,25),(41,24)},K);c.fill(ell(35,26,2.6,1.4,2.6),CH)
+def side_tail(c,wag):
+    s={(55-x+(wag if y<44 else 0),y) for x,y in poly([(36,51),(45,50),(48,45),(48.5,39),(51.5,33.5),(54,40),(54,47),(51.5,54),(46,57),(36,57)])};s={p for p in s if p[0]>0}
+    put(c,s,PK);c.fill({p for p in s if (p[0]-1,p[1]) not in s or (p[0]-2,p[1]) not in s},G);c.fill({p for p in s if (p[0]-1,p[1]) not in s},GS)
+SIDE=dict(fur=PK,shade=PS,belly=BE,foot=PK,paw=PK,limb=PK,head=side_head,tail=side_tail)
 if __name__=='__main__':
     i=C();head(i);ys=[y for _,y in i.g];ay=(56-(max(ys)-min(ys)+1))//2-min(ys)
-    i.g={(x,y+ay):k for (x,y),k in i.g.items() if 0<=x<56};export('axolotl',[AW,SL,DA,WA,GA,GM]+o.reactions(o.react,lying,6)+o.idles(o.react,o.eating,base.shrimp)+o.transitions(o.step,-1)+[o.cheering(o.react),o.petted(o.react,6)],i,56)
+    i.g={(x,y+ay):k for (x,y),k in i.g.items() if 0<=x<56};export('axolotl',[AW,SL,DA,WA,GA,GM]+o.reactions(o.react,lying,6)+o.idles(o.react,o.eating,base.shrimp)+o.transitions(o.step,-1)+[o.cheering(o.react),o.petted(o.react,6)]+side.both(SIDE,27,14)+[o.meal(o.react,o.eating,base.cake)],i,56)

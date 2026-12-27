@@ -118,6 +118,7 @@ Section Uninstall
   Delete "$INSTDIR\finny.toml"
   Delete "$INSTDIR\name.txt"
   Delete "$INSTDIR\character.txt"
+  Delete "$INSTDIR\birthday.txt"
   Delete "$INSTDIR\position.txt"
   Delete "$INSTDIR\twitch.txt"
   Delete "$INSTDIR\fullscreen_tip.txt"
@@ -126,6 +127,7 @@ Section Uninstall
   Delete "$INSTDIR\costumes_off.txt" ; de la 0.6.0
   Delete "$INSTDIR\phrases_off.txt" ; de la 0.2.0
   Delete "$INSTDIR\updates_off.txt"
+  Delete "$INSTDIR\walk_off.txt"
   Delete "$INSTDIR\update.txt"
   Delete "$INSTDIR\uninstall.exe"
   RMDir "$INSTDIR"

@@ -71,6 +71,8 @@ pub enum Reaction {
     Eating,
     /// Le pasan el ratón por la cabeza.
     Petted,
+    WalkingLeft,
+    WalkingRight,
 }
 
 /// Lo que hace por su cuenta cuando está despierto y tranquilo.
@@ -107,10 +109,14 @@ impl Reaction {
         )
     }
 
-    /// Cuántas veces se repite; `None` si dura hasta que se le suelta.
+    pub fn is_walking(self) -> bool {
+        matches!(self, Self::WalkingLeft | Self::WalkingRight)
+    }
+
+    /// Cuántas veces se repite; `None` si dura hasta que se le suelta o llega.
     pub fn rounds(self) -> Option<usize> {
         match self {
-            Self::Dragged => None,
+            Self::Dragged | Self::WalkingLeft | Self::WalkingRight => None,
             Self::Dizzy => Some(3),
             _ => Some(1),
         }
