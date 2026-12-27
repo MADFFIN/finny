@@ -8,10 +8,22 @@ Baila con tu música, ve vídeos con gafas 3D, juega cuando juegas y se duerme s
 
 ## Instalar
 
-1. Descarga `Finny-Setup.exe` desde [la última versión](https://github.com/MADFFIN/finny/releases/latest) y ábrelo. No pide permisos de administrador.
-2. Si Windows avisa de que protegió tu PC, es porque el programa no está firmado: **Más información → Ejecutar de todas formas**.
+### Desde la Microsoft Store (recomendado)
 
-Se actualiza solo y conserva tu mascota y tus ajustes. Si tienes la 0.1.0, instala la nueva encima una vez; desde la 0.2.0 ya es automático. Se desinstala desde la Configuración de Windows.
+**[Consigue Finny en la Microsoft Store](https://apps.microsoft.com/detail/9NV560WBDCJ2)**. Es gratis, está firmado por Microsoft y se actualiza desde la tienda.
+
+### Desde GitHub
+
+1. Descarga `Finny-Setup.exe` desde [la última versión](https://github.com/MADFFIN/finny/releases/latest) y ábrelo. No pide permisos de administrador.
+2. Si Windows avisa de que protegió tu PC, es porque este instalador no está firmado: **Más información → Ejecutar de todas formas**.
+
+Se actualiza solo y conserva tu mascota y tus ajustes. Si tienes la 0.1.0, instala la nueva encima una vez; desde la 0.2.0 ya es automático.
+
+### Pasar de GitHub a la tienda
+
+Desinstala primero el de GitHub, o tendrás dos mascotas a la vez. Los ajustes no se pasan: tendrás que volver a elegirlos.
+
+Los dos se desinstalan desde la Configuración de Windows.
 
 ## Usar
 
@@ -19,7 +31,7 @@ Se actualiza solo y conserva tu mascota y tus ajustes. Si tienes la 0.1.0, insta
 - **Pasarle el ratón por la cabeza:** se deja acariciar.
 - **Arrastrar:** la cambia de sitio.
 - **Paseo:** cada pocos minutos, si está tranquila, camina un poco y vuelve a donde la dejaste, sin acercarse al ratón. Se quita con **Pasear** en el menú.
-- **Icono junto al reloj:** elegir mascota, tamaño o idioma (español o inglés), cambiar tu nombre, poner tu cumpleaños, que pasee o no, arrancar con Windows, actualizar automáticamente o salir.
+- **Icono junto al reloj:** elegir mascota, tamaño o idioma (español o inglés), cambiar tu nombre, poner tu cumpleaños, que pasee o no, arrancar con Windows, actualizar automáticamente (solo en la versión de GitHub) o salir.
 
 ## Para streamers
 
@@ -43,7 +55,7 @@ Para que lo vean tus espectadores, añádelo en OBS con **Captura de ventana** y
 
 No captura la pantalla y no graba audio. Solo mira qué programa tienes delante, qué se está reproduciendo según Windows y cuánto llevas sin tocar el PC. Todo se queda en tu PC.
 
-Si no activas el chat de Twitch, solo se conecta a internet para buscar versiones nuevas en esta página de GitHub, una vez al día. No envía tu nombre ni lo que haces; GitHub ve tu dirección IP, como al visitar cualquier web. Puedes apagarlo en el icono junto al reloj, con **Actualizar automáticamente**.
+Si no activas el chat de Twitch, la versión de la Microsoft Store no se conecta a internet: la actualiza Windows. La de GitHub solo se conecta para buscar versiones nuevas en esta página, una vez al día. No envía tu nombre ni lo que haces; GitHub ve tu dirección IP, como al visitar cualquier web. Puedes apagarlo en el icono junto al reloj, con **Actualizar automáticamente**.
 
 Con el chat de Twitch activado, se conecta también a Twitch para leer los mensajes públicos de tu canal, como un espectador sin cuenta. No escribe en el chat, no guarda los mensajes ni enseña lo que dice la gente. Lo único que enseña es el nombre de quien se suscribe, regala o llega con una raid, y no lo guarda.
 
@@ -63,9 +75,9 @@ Cada cambio se compila también en [GitHub Actions](https://github.com/MADFFIN/f
 
 ## Code signing policy
 
-Las versiones publicadas todavía no están firmadas. Vamos a pedir la firma gratuita para proyectos de código abierto de [SignPath Foundation](https://signpath.org).
+La versión de la Microsoft Store la firma Microsoft. Las que se descargan de GitHub todavía no están firmadas. Hemos solicitado la firma gratuita para proyectos de código abierto de [SignPath Foundation](https://signpath.org).
 
-*Releases are not signed yet. We are applying for free open source code signing from SignPath Foundation.*
+*The Microsoft Store version is signed by Microsoft. GitHub releases are not signed yet. We have applied for free open source code signing from SignPath Foundation.*
 
 - **Committers, reviewers and approvers:** [M4DFFIN](https://github.com/MADFFIN)
 - **Privacy policy:** [Privacidad](#privacidad)
