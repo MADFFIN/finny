@@ -47,6 +47,8 @@ Si no activas el chat de Twitch, solo se conecta a internet para buscar versione
 
 Con el chat de Twitch activado, se conecta también a Twitch para leer los mensajes públicos de tu canal, como un espectador sin cuenta. No escribe en el chat, no guarda los mensajes ni enseña lo que dice la gente. Lo único que enseña es el nombre de quien se suscribe, regala o llega con una raid, y no lo guarda.
 
+Todos los detalles, también en inglés: [política de privacidad](PRIVACIDAD.md).
+
 ## Compilar
 
 Con [Rust](https://rustup.rs) y [NSIS](https://nsis.sourceforge.io):
@@ -54,6 +56,8 @@ Con [Rust](https://rustup.rs) y [NSIS](https://nsis.sourceforge.io):
 ```powershell
 powershell -ExecutionPolicy Bypass -File dist.ps1
 ```
+
+Después, `store.ps1` crea el paquete para la Microsoft Store. Necesita el SDK de Windows.
 
 Cada cambio se compila también en [GitHub Actions](https://github.com/MADFFIN/finny/actions).
 

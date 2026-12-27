@@ -10,6 +10,7 @@ mod game;
 mod lang;
 mod media;
 mod music;
+mod package;
 mod party;
 mod phrases;
 mod position;
@@ -61,6 +62,13 @@ fn start() -> Result<(), Box<dyn Error>> {
         .or(exe.parent())
         .ok_or("No encuentro la carpeta de Finny. / Finny's folder is missing.")?;
 
+    let private = if package::is_packaged() {
+        Some(package::folder(root)?)
+    } else {
+        None
+    };
+    let root = private.as_deref().unwrap_or(root);
+
     lang::load(&root.join("language.txt"), &root.join("name.txt"));
     let config = config::Config::load(&root.join("finny.toml"))?;
     if env::args().any(|arg| arg == "--diagnose") {
@@ -74,7 +82,6 @@ fn start() -> Result<(), Box<dyn Error>> {
         return Ok(());
     }
 
-    // shortcut: lo que recuerda se guarda junto al ejecutable, pasar a %APPDATA% si hay instalador en Archivos de programa
     window::run(config, root)?;
     Ok(())
 }

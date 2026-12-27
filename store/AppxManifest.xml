@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- La identidad la da Partner Center y tiene que coincidir. store.ps1 pone la versión. -->
+<Package xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10"
+  xmlns:uap="http://schemas.microsoft.com/appx/manifest/uap/windows10"
+  xmlns:uap7="http://schemas.microsoft.com/appx/manifest/uap/windows10/7"
+  xmlns:desktop="http://schemas.microsoft.com/appx/manifest/desktop/windows10"
+  xmlns:rescap="http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities"
+  IgnorableNamespaces="uap uap7 desktop rescap">
+  <Identity Name="M4DFFIN.FinnybyM4DFFIN" Publisher="CN=BD5DB08E-D6C8-4B8A-A4A8-28E9E80EDEAA" Version="@VERSION@" ProcessorArchitecture="x64" />
+  <Properties>
+    <DisplayName>Finny by M4DFFIN</DisplayName>
+    <PublisherDisplayName>M4DFFIN</PublisherDisplayName>
+    <Logo>Assets\StoreLogo.png</Logo>
+  </Properties>
+  <Dependencies>
+    <!-- 1809: la primera que dice a los programas qué se está reproduciendo. -->
+    <TargetDeviceFamily Name="Windows.Desktop" MinVersion="10.0.17763.0" MaxVersionTested="10.0.26100.0" />
+  </Dependencies>
+  <Resources>
+    <Resource Language="en-US" />
+    <Resource Language="es-ES" />
+  </Resources>
+  <Applications>
+    <Application Id="Finny" Executable="finny.exe" EntryPoint="Windows.FullTrustApplication">
+      <uap:VisualElements DisplayName="Finny by M4DFFIN" Description="A pixel-art desktop pet"
+        BackgroundColor="transparent" Square150x150Logo="Assets\Square150x150Logo.png" Square44x44Logo="Assets\Square44x44Logo.png" />
+      <Extensions>
+        <!-- «Abrir al iniciar Windows»: apagado hasta que se elige en el menú. -->
+        <desktop:Extension Category="windows.startupTask" Executable="finny.exe" EntryPoint="Windows.FullTrustApplication">
+          <desktop:StartupTask TaskId="Finny" Enabled="false" DisplayName="Finny by M4DFFIN" />
+        </desktop:Extension>
+      </Extensions>
+    </Application>
+  </Applications>
+  <Capabilities>
+    <uap7:Capability Name="globalMediaControl" />
+    <rescap:Capability Name="runFullTrust" />
+  </Capabilities>
+</Package>

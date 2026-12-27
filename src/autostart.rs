@@ -1,12 +1,15 @@
+use crate::package::is_packaged;
 use windows::{
+    ApplicationModel::{StartupTask, StartupTaskState},
     Win32::{
         Foundation::ERROR_FILE_NOT_FOUND,
         System::Registry::{
             HKEY_CURRENT_USER, REG_SZ, RRF_RT_REG_SZ, RegDeleteKeyValueW, RegGetValueW,
             RegSetKeyValueW,
         },
+        UI::{Shell::ShellExecuteW, WindowsAndMessaging::SW_SHOWNORMAL},
     },
-    core::{HSTRING, PCWSTR, Result, w},
+    core::{HSTRING, PCWSTR, Result, h, w},
 };
 
 /// Programas que Windows abre al iniciar sesión este usuario. No necesita administrador.
@@ -15,6 +18,9 @@ const NAME: PCWSTR = w!("Finny");
 
 /// Si Windows abrirá este mismo ejecutable; el de otra carpeta no cuenta.
 pub fn is_enabled() -> bool {
+    if is_packaged() {
+        return task().and_then(|task| task.State()).is_ok_and(is_on);
+    }
     let mut value = [0u16; 1024];
     let mut size = size_of_val(&value) as u32;
     let result = unsafe {
@@ -33,6 +39,9 @@ pub fn is_enabled() -> bool {
 }
 
 pub fn set(enabled: bool) -> Result<()> {
+    if is_packaged() {
+        return set_task(enabled);
+    }
     unsafe {
         if enabled {
             let command = command()?;
@@ -47,6 +56,31 @@ pub fn set(enabled: bool) -> Result<()> {
             result.ok()
         }
     }
+}
+
+/// En la tienda no vale el registro: el arranque es una tarea declarada en `AppxManifest.xml`.
+fn task() -> Result<StartupTask> {
+    StartupTask::GetAsync(h!("Finny"))?.join()
+}
+
+fn is_on(state: StartupTaskState) -> bool {
+    matches!(
+        state,
+        StartupTaskState::Enabled | StartupTaskState::EnabledByPolicy
+    )
+}
+
+fn set_task(enabled: bool) -> Result<()> {
+    let task = task()?;
+    if !enabled {
+        return task.Disable();
+    }
+    if !is_on(task.RequestEnableAsync()?.join()?) {
+        // Si se apagó desde Windows, solo se puede volver a encender desde ahí.
+        let page = w!("ms-settings:startupapps");
+        unsafe { ShellExecuteW(None, None, page, None, None, SW_SHOWNORMAL) };
+    }
+    Ok(())
 }
 
 /// La ruta va entre comillas por si tiene espacios.
