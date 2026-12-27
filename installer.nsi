@@ -21,6 +21,7 @@ VIAddVersionKey "FileDescription" "Instalador de Finny"
 VIAddVersionKey "CompanyName" "M4DFFIN"
 VIAddVersionKey "LegalCopyright" "M4DFFIN"
 VIAddVersionKey "FileVersion" "${VERSION}"
+VIAddVersionKey "ProductVersion" "${VERSION}"
 
 !define MUI_ICON "finny.ico"
 !define MUI_UNICON "finny.ico"

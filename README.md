@@ -54,3 +54,18 @@ Con [Rust](https://rustup.rs) y [NSIS](https://nsis.sourceforge.io):
 ```powershell
 powershell -ExecutionPolicy Bypass -File dist.ps1
 ```
+
+Cada cambio se compila también en [GitHub Actions](https://github.com/MADFFIN/finny/actions).
+
+## Code signing policy
+
+Las versiones publicadas todavía no están firmadas. Vamos a pedir la firma gratuita para proyectos de código abierto de [SignPath Foundation](https://signpath.org).
+
+*Releases are not signed yet. We are applying for free open source code signing from SignPath Foundation.*
+
+- **Committers, reviewers and approvers:** [M4DFFIN](https://github.com/MADFFIN)
+- **Privacy policy:** [Privacidad](#privacidad)
+
+## Licencia
+
+Finny es software libre, con la licencia [GPL-3.0 o posterior](LICENSE), dibujos incluidos.
