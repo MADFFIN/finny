@@ -1,4 +1,4 @@
-use crate::{character::Entry, sprite::Sprite};
+use crate::{character::Entry, lang::tr, sprite::Sprite};
 use std::{
     cell::{Cell, RefCell},
     ffi::c_void,
@@ -54,14 +54,18 @@ struct Picker<'a> {
 
 /// Pregunta el nombre. Devuelve `None` si se cierra sin contestar.
 pub unsafe fn ask_name(owner: HWND, current: &str) -> Option<String> {
-    let question = "¿Cómo quieres que te llame?";
-    unsafe { ask_text(owner, question, "Continuar", MAX_NAME, current) }
+    let question = tr("¿Cómo quieres que te llame?", "What should I call you?");
+    let button = tr("Continuar", "Continue");
+    unsafe { ask_text(owner, question, button, MAX_NAME, current) }
 }
 
 /// Pregunta el canal de Twitch. Devuelve `None` si se cierra sin contestar.
 pub unsafe fn ask_channel(owner: HWND, current: &str) -> Option<String> {
-    let question = "Tu canal de Twitch (vacío para no leer el chat):";
-    unsafe { ask_text(owner, question, "Guardar", 80, current) }
+    let question = tr(
+        "Tu canal de Twitch (vacío para no leer el chat):",
+        "Your Twitch channel (empty to stop reading chat):",
+    );
+    unsafe { ask_text(owner, question, tr("Guardar", "Save"), 80, current) }
 }
 
 unsafe fn ask_text(
@@ -131,9 +135,9 @@ unsafe fn run<T>(owner: HWND, state: &T, proc: DLGPROC) -> isize {
 }
 
 /// Título, tamaño del interior (sin escalar), centrado y tipo de letra.
-unsafe fn set_up(hwnd: HWND, title: PCWSTR, width: i32, height: i32) -> Result<HFONT> {
+unsafe fn set_up(hwnd: HWND, title: &str, width: i32, height: i32) -> Result<HFONT> {
     unsafe {
-        SetWindowTextW(hwnd, title)?;
+        SetWindowTextW(hwnd, &HSTRING::from(title))?;
         // El 1 es el icono que `build.rs` mete en el .exe. Es compartido: no hay que liberarlo.
         let instance = GetModuleHandleW(None)?.into();
         let size = scaled(hwnd, 16);
@@ -237,7 +241,7 @@ unsafe extern "system" fn field_proc(
         match msg {
             WM_INITDIALOG => {
                 let build = || -> Result<()> {
-                    let font = set_up(hwnd, w!("Finny"), 340, 136)?;
+                    let font = set_up(hwnd, "Finny", 340, 136)?;
                     state.font.set(font);
                     add(
                         hwnd,
@@ -331,7 +335,8 @@ unsafe extern "system" fn picker_proc(
                     let width = 2 * MARGIN + columns as i32 * (TILE_WIDTH + GAP) - GAP;
                     let top = MARGIN + 32;
                     let height = top + rows * (TILE_HEIGHT + GAP) - GAP + MARGIN;
-                    let font = set_up(hwnd, w!("Elige tu mascota"), width, height)?;
+                    let title = tr("Elige tu mascota", "Choose your pet");
+                    let font = set_up(hwnd, title, width, height)?;
                     state.font.set(font);
                     let area = [MARGIN, MARGIN, width - 2 * MARGIN, 24];
                     add(

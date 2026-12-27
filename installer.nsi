@@ -25,15 +25,23 @@ VIAddVersionKey "FileVersion" "${VERSION}"
 !define MUI_ICON "finny.ico"
 !define MUI_UNICON "finny.ico"
 !define MUI_WELCOMEFINISHPAGE_BITMAP "installer.bmp"
-!define MUI_FINISHPAGE_TITLE "Finny está listo"
-!define MUI_FINISHPAGE_TEXT "Lo encontrarás en el menú Inicio. Para cambiar de mascota o que arranque con Windows, usa su icono junto al reloj."
+!define MUI_FINISHPAGE_TITLE "$(READY)"
+!define MUI_FINISHPAGE_TEXT "$(WHERE)"
 !define MUI_FINISHPAGE_RUN "$INSTDIR\finny.exe"
-!define MUI_FINISHPAGE_RUN_TEXT "Abrir Finny"
+!define MUI_FINISHPAGE_RUN_TEXT "$(OPEN)"
 !insertmacro MUI_PAGE_INSTFILES
 !insertmacro MUI_PAGE_FINISH
 !insertmacro MUI_UNPAGE_CONFIRM
 !insertmacro MUI_UNPAGE_INSTFILES
+; Sale en el idioma de Windows; si no es ninguno de los dos, en el primero.
+!insertmacro MUI_LANGUAGE "English"
 !insertmacro MUI_LANGUAGE "Spanish"
+LangString READY ${LANG_ENGLISH} "Finny is ready"
+LangString READY ${LANG_SPANISH} "Finny está listo"
+LangString WHERE ${LANG_ENGLISH} "You'll find it in the Start menu. To change pets or start it with Windows, use its icon next to the clock."
+LangString WHERE ${LANG_SPANISH} "Lo encontrarás en el menú Inicio. Para cambiar de mascota o que arranque con Windows, usa su icono junto al reloj."
+LangString OPEN ${LANG_ENGLISH} "Open Finny"
+LangString OPEN ${LANG_SPANISH} "Abrir Finny"
 
 ; Cierra Finny si está abierto, como desde la bandeja, y espera a que Windows suelte el archivo.
 !macro CLOSE_FINNY
@@ -113,7 +121,9 @@ Section Uninstall
   Delete "$INSTDIR\position.txt"
   Delete "$INSTDIR\twitch.txt"
   Delete "$INSTDIR\fullscreen_tip.txt"
-  Delete "$INSTDIR\costumes_off.txt"
+  Delete "$INSTDIR\size.txt"
+  Delete "$INSTDIR\language.txt"
+  Delete "$INSTDIR\costumes_off.txt" ; de la 0.6.0
   Delete "$INSTDIR\phrases_off.txt" ; de la 0.2.0
   Delete "$INSTDIR\updates_off.txt"
   Delete "$INSTDIR\update.txt"

@@ -333,7 +333,7 @@ def build(s):
     WA=[watch(s),watch(s,'hold',1,'gulp',1,-2),watch(s,'eat',1,'w',1),watch(s,'hold',0,'chew',1),watch(s,'hold',1,'chew',1,-1),watch(s,'hold',0,'chew',1),watch(s,'hold',1,'chew',1,-1)]
     GA=[game(s),game(s,l=1),game(s),game(s,r=1),game(s,tongue=True,w=-2),game(s,tongue=True,r=1,w=-2),game(s,-1,0,tongue=True,tilt=-1,w=-3),game(s,1,0,tongue=True,tilt=1),game(s,eyes='shut')]
     GM=[game(s,-1,0,music=True,w=1),game(s,0,1,l=1,music=True,w=-2,notes=[(49,1)]),game(s,1,0,music=True,w=-4),game(s,0,1,r=1,music=True,w=-2,notes=[(1,1)])]
-    return [AW,SL,DA,WA,GA,GM]+o.reactions(partial(react,s),lambda *a:fin(lying(s,*a),s),5)+o.idles(partial(react,s),partial(eating,s),FOOD.get(s,base.fish))+o.transitions(partial(step,s),1 if cap else -1)+[o.cheering(partial(react,s))]
+    return [AW,SL,DA,WA,GA,GM]+o.reactions(partial(react,s),lambda *a:fin(lying(s,*a),s),5)+o.idles(partial(react,s),partial(eating,s),FOOD.get(s,base.fish))+o.transitions(partial(step,s),1 if cap else -1)+[o.cheering(partial(react,s)),o.petted(partial(react,s),5)]
 # carpeta de cada uno en `characters`
 FOLDERS=dict(raccoon=COON,fox=FOX,capybara=CAP,cat_black=CATS['negro'],cat_orange=CATS['naranja'],cat_siamese=CATS['siames'],cat_tuxedo=CATS['esmoquin'],cat_calico=CATS['calico'],cat_gray=CATS['gris'])
 if __name__=='__main__':

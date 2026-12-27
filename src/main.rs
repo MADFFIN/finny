@@ -7,6 +7,7 @@ mod character;
 mod config;
 mod dialogs;
 mod game;
+mod lang;
 mod media;
 mod music;
 mod party;
@@ -57,8 +58,9 @@ fn start() -> Result<(), Box<dyn Error>> {
         .skip(1)
         .find(|dir| dir.join("finny.toml").is_file())
         .or(exe.parent())
-        .ok_or("No encuentro la carpeta de Finny.")?;
+        .ok_or("No encuentro la carpeta de Finny. / Finny's folder is missing.")?;
 
+    lang::load(&root.join("language.txt"), &root.join("name.txt"));
     let config = config::Config::load(&root.join("finny.toml"))?;
     if env::args().any(|arg| arg == "--diagnose") {
         return Ok(media::diagnose(

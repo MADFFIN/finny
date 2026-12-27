@@ -16,20 +16,21 @@ Se actualiza solo y conserva tu mascota y tus ajustes. Si tienes la 0.1.0, insta
 ## Usar
 
 - **Clic:** se pone contenta. Con muchos seguidos se marea.
+- **Pasarle el ratón por la cabeza:** se deja acariciar.
 - **Arrastrar:** la cambia de sitio.
-- **Icono junto al reloj:** elegir mascota, cambiar tu nombre, disfrazarse en las fiestas, arrancar con Windows, actualizar automáticamente o salir.
+- **Icono junto al reloj:** elegir mascota, tamaño o idioma (español o inglés), cambiar tu nombre, arrancar con Windows, actualizar automáticamente o salir.
 
 ## Para streamers
 
 En el icono junto al reloj, elige **Chat de Twitch…** y escribe tu canal. No hace falta iniciar sesión. Tu chat podrá usar:
 
-| Comando | Qué hace Finny |
-|---|---|
-| `!baila` | Baila unos segundos |
-| `!saluda` | Saluda |
-| `!salta` | Da un salto |
-| `!come` | Come algo |
-| `!estirate` | Se estira |
+| Comando | En inglés | Qué hace Finny |
+|---|---|---|
+| `!baila` | `!dance` | Baila unos segundos |
+| `!saluda` | `!wave` | Saluda |
+| `!salta` | `!jump` | Da un salto |
+| `!come` | `!eat` | Come algo |
+| `!estirate` | `!stretch` | Se estira |
 
 Espera unos segundos entre un comando y otro, y no hace caso si está ocupado. Para que lo vean tus espectadores, añádelo en OBS con **Captura de ventana** y elige Finny. Sus nubes con texto también salen.
 

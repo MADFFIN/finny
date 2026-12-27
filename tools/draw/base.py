@@ -142,7 +142,7 @@ def shrimp(c,eaten,dy,front=False):
 def export(folder,animations,icon,size,drop=1):
     """Guarda las animaciones, en este orden, el icono de la bandeja y dónde va el gorro en cada fotograma. `drop` lo baja."""
     d=f'{CHARACTERS}/{folder}';os.makedirs(d,exist_ok=True);heads='# Lo escribe tools/draw: cuánto se mueve el gorro en cada fotograma, a la derecha y hacia abajo.\n'
-    for name,frames in zip(('awake','asleep','dancing','watching','gaming','gaming_music','happy','dizzy','dragged','landing','waking','looking','waving','stretching','hopping','eating','headphones','popcorn','controller','controller_music','cheering'),animations,strict=True):
+    for name,frames in zip(('awake','asleep','dancing','watching','gaming','gaming_music','happy','dizzy','dragged','landing','waking','looking','waving','stretching','hopping','eating','headphones','popcorn','controller','controller_music','cheering','petted'),animations,strict=True):
         assert all(0<=x<W_ and -TOP<=y<H_ for f in frames for x,y in f.g),(folder,name,'se sale del fotograma')
         save(f'{d}/{name}.png',frames,top=TOP)
         heads+=f'{name} = {[[x,y+drop] for x,y in map(moved_head,frames)]}\n'

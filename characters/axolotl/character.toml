@@ -2,9 +2,10 @@
 # `durations_ms` lleva un número por fotograma: cuántos milisegundos se ve.
 # Todos los fotogramas del personaje deben medir lo mismo.
 # `icon.png` es el icono de la bandeja.
-# `name` es el nombre que sale en el menú de la bandeja.
+# `name` es el nombre que sale al elegir mascota y `name_en`, el mismo en inglés.
 
 name = "Ajolote"
+name_en = "Axolotl"
 
 [awake]
 image = "awake.png"
@@ -80,6 +81,11 @@ durations_ms = [130, 100, 150, 100, 130, 300]
 [eating]
 image = "eating.png"
 durations_ms = [700, 300, 200, 200, 200, 300, 200, 200, 200, 700]
+
+# Al pasarle el ratón por la cabeza. Se repite mientras dura.
+[petted]
+image = "petted.png"
+durations_ms = [160, 140, 260, 140, 160, 140, 260, 140]
 
 # Sacar lo que usa, antes de empezar. Para guardarlo, lo hace al revés y más rápido.
 [headphones]

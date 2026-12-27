@@ -1,18 +1,20 @@
 //! Disfraces por fechas. Los dibujos salen de `tools/draw/parties.py`.
-use crate::sprite::Sprite;
+use crate::{lang::tr, sprite::Sprite};
 use When::{Days, HolyWeek};
 use std::error::Error;
 
 /// Filas que tienen los dibujos de las fiestas por encima del fotograma del personaje.
 const ABOVE: usize = 22;
 
+/// Un texto en español y en inglés.
+type Both = (&'static str, &'static str);
+
 /// Unos días del año con su disfraz.
 #[derive(Debug, PartialEq)]
 pub struct Party {
     when: When,
-    /// Sustituye al «¡Hola» del saludo.
-    pub hello: &'static str,
-    phrases: &'static [&'static str],
+    hello: Both,
+    phrases: &'static [Both],
     art: Art,
 }
 
@@ -70,63 +72,71 @@ const CHRISTMAS: Art = Art {
 static PARTIES: &[Party] = &[
     Party {
         when: Days((12, 30), (12, 31)),
-        hello: "¡Felices fiestas",
+        hello: ("¡Felices fiestas", "Happy holidays"),
         phrases: &[
-            "¡Ya casi es año nuevo!",
-            "¿Listo para la cuenta atrás?",
-            "¡Qué año, eh!",
+            ("¡Ya casi es año nuevo!", "It's almost New Year!"),
+            ("¿Listo para la cuenta atrás?", "Ready for the countdown?"),
+            ("¡Qué año, eh!", "What a year, huh!"),
         ],
         art: NEW_YEAR,
     },
     Party {
         when: Days((1, 1), (1, 2)),
-        hello: "¡Feliz año nuevo",
+        hello: ("¡Feliz año nuevo", "Happy New Year"),
         phrases: &[
-            "¡Feliz año nuevo!",
-            "¡A estrenar el año!",
-            "¿Ya tienes propósitos?",
+            ("¡Feliz año nuevo!", "Happy New Year!"),
+            ("¡A estrenar el año!", "Brand new year!"),
+            ("¿Ya tienes propósitos?", "Any resolutions?"),
         ],
         art: NEW_YEAR,
     },
     Party {
         when: Days((2, 10), (2, 14)),
-        hello: "¡Feliz San Valentín",
-        phrases: &["¡Te quiero!", "¡Un abrazo!", "¿Eres mi Valentín?"],
+        hello: ("¡Feliz San Valentín", "Happy Valentine's Day"),
+        phrases: &[
+            ("¡Te quiero!", "I love you!"),
+            ("¡Un abrazo!", "Hugs!"),
+            ("¿Eres mi Valentín?", "Be my Valentine?"),
+        ],
         art: VALENTINE,
     },
     Party {
         when: HolyWeek,
-        hello: "¡Felices Pascuas",
+        hello: ("¡Felices Pascuas", "Happy Easter"),
         phrases: &[
-            "¡Encontré un huevo!",
-            "¿Dónde está el chocolate?",
-            "¡Soy un conejito!",
+            ("¡Encontré un huevo!", "I found an egg!"),
+            ("¿Dónde está el chocolate?", "Where's the chocolate?"),
+            ("¡Soy un conejito!", "I'm a bunny!"),
         ],
         art: EASTER,
     },
     Party {
         when: Days((10, 24), (10, 31)),
-        hello: "¡Feliz Halloween",
-        phrases: &["¿Truco o trato?", "¡Buuu!", "¿Te he asustado?"],
+        hello: ("¡Feliz Halloween", "Happy Halloween"),
+        phrases: &[
+            ("¿Truco o trato?", "Trick or treat?"),
+            ("¡Buuu!", "Boo!"),
+            ("¿Te he asustado?", "Did I scare you?"),
+        ],
         art: HALLOWEEN,
     },
     Party {
         when: Days((11, 1), (11, 2)),
-        hello: "¡Feliz Día de Muertos",
+        hello: ("¡Feliz Día de Muertos", "Happy Day of the Dead"),
         phrases: &[
-            "¡Qué bonitas flores!",
-            "¡Pan de muerto!",
-            "Hoy recordamos a todos",
+            ("¡Qué bonitas flores!", "Such pretty flowers!"),
+            ("¡Pan de muerto!", "Pan de muerto!"),
+            ("Hoy recordamos a todos", "Today we remember them"),
         ],
         art: DAY_OF_THE_DEAD,
     },
     Party {
         when: Days((12, 1), (12, 26)),
-        hello: "¡Feliz Navidad",
+        hello: ("¡Feliz Navidad", "Merry Christmas"),
         phrases: &[
-            "¡Feliz Navidad!",
-            "¿Me has traído un regalo?",
-            "¡Jo, jo, jo!",
+            ("¡Feliz Navidad!", "Merry Christmas!"),
+            ("¿Me has traído un regalo?", "Did you bring me a gift?"),
+            ("¡Jo, jo, jo!", "Ho, ho, ho!"),
         ],
         art: CHRISTMAS,
     },
@@ -157,8 +167,14 @@ fn easter(year: u16) -> u16 {
 }
 
 impl Party {
+    /// Sustituye al «¡Hola» del saludo.
+    pub fn hello(&self) -> &'static str {
+        tr(self.hello.0, self.hello.1)
+    }
+
     pub fn phrase(&self, random: u64) -> &'static str {
-        self.phrases[random as usize % self.phrases.len()]
+        let (spanish, english) = self.phrases[random as usize % self.phrases.len()];
+        tr(spanish, english)
     }
 }
 
@@ -218,7 +234,7 @@ mod tests {
 
     #[test]
     fn each_party_has_its_days() {
-        let hello = |year, month, day| on(year, month, day).map(|party| party.hello);
+        let hello = |year, month, day| on(year, month, day).map(|party| party.hello.0);
         assert_eq!(hello(2026, 12, 29), None);
         assert_eq!(hello(2026, 12, 30), Some("¡Felices fiestas"));
         assert_eq!(hello(2026, 12, 31), Some("¡Felices fiestas"));

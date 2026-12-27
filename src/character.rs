@@ -1,4 +1,5 @@
 use crate::{
+    lang::tr,
     sprite::Sprite,
     state::{Reaction, State},
 };
@@ -24,7 +25,7 @@ pub struct Character {
     gaming: Animation,
     gaming_music: Animation,
     /// En el orden de `Reaction`.
-    reactions: [Animation; 10],
+    reactions: [Animation; 11],
     /// Sacar los audífonos, las palomitas, el mando y el mando con los audífonos puestos.
     transitions: [Animation; 4],
 }
@@ -43,6 +44,7 @@ type Heads = HashMap<String, Vec<[i32; 2]>>;
 #[serde(deny_unknown_fields)]
 struct CharacterFile {
     name: String,
+    name_en: String,
     #[serde(default)]
     small_hat: bool,
     awake: AnimationFile,
@@ -61,6 +63,7 @@ struct CharacterFile {
     stretching: AnimationFile,
     hopping: AnimationFile,
     eating: AnimationFile,
+    petted: AnimationFile,
     headphones: AnimationFile,
     popcorn: AnimationFile,
     controller: AnimationFile,
@@ -93,7 +96,7 @@ pub fn list() -> Vec<Entry> {
         .map(|&(id, files)| Entry {
             id,
             // Con un error en el archivo sale igualmente: al elegirlo se verá qué falla.
-            name: read_file(files).map_or_else(|_| id.into(), |file| file.name),
+            name: read_file(files).map_or_else(|_| id.into(), |file| tr(file.name, file.name_en)),
         })
         .collect();
     entries.sort_by_key(|entry| entry.name.to_lowercase());
@@ -163,6 +166,7 @@ impl Character {
                 load(file.stretching)?,
                 load(file.hopping)?,
                 load(file.eating)?,
+                load(file.petted)?,
             ],
             transitions: [
                 load(file.headphones)?,

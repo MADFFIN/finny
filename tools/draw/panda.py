@@ -198,6 +198,10 @@ def happy(react,H):
 def cheering(react):
     """Contento sin corazones: en las fiestas cae otra cosa."""
     return happy(react,lambda *q:())
+def petted(react,up=0):
+    """Con los ojos cerrados, a gusto, se mece hacia un lado y otro. Se repite mientras lo acarician."""
+    f=lambda dx,dy,*hearts:react(0,dx,dy,'shut','w',hearts=[(x,y-up) for x,y in hearts])
+    return [f(0,1),f(-1,2,(49,9)),f(-2,2,(49,7)),f(-1,2,(49,5)),f(0,1,(49,3)),f(1,2,(1,9)),f(2,2,(1,7)),f(1,2,(1,5))]
 def reactions(react,lying,up=0):
     """Contento, mareado, arrastrado, aterrizaje y despertar. `up` sube corazones y estrellas si tiene orejas altas."""
     H=lambda *q:[(x,y-up) for x,y in q]
@@ -266,4 +270,4 @@ WA=[watch(),watch('hold',1,'gulp',1),watch('eat',1,'w',1),watch('hold',0,'chew',
 GA=[game(),game(l=1),game(),game(r=1),game(tongue=True),game(tongue=True,r=1),game(-1,0,tongue=True,tilt=-1),game(1,0,tongue=True,tilt=1),game(eyes='shut')]
 GM=[game(-1,0,music=True,notes=[(50,3)]),game(0,1,l=1,music=True,notes=[(50,1)]),game(1,0,music=True,notes=[(1,3)]),game(0,1,r=1,music=True,notes=[(1,1)])]
 if __name__=='__main__':
-    i=C();head(i);export('panda',[AW,SL,DA,WA,GA,GM]+reactions(react,lying)+idles(react,eating,bamboo)+transitions(step)+[cheering(react)],centered(i,40),40,0)
+    i=C();head(i);export('panda',[AW,SL,DA,WA,GA,GM]+reactions(react,lying)+idles(react,eating,bamboo)+transitions(step)+[cheering(react),petted(react)],centered(i,40),40,0)

@@ -1,3 +1,4 @@
+use crate::lang::tr;
 use std::time::Duration;
 
 /// Cuándo dice algo en la nube.
@@ -13,6 +14,7 @@ pub enum Moment {
     Late,
     Click,
     Dizzy,
+    Petted,
 }
 
 /// Lo mínimo entre dos frases que no responden a un clic.
@@ -24,14 +26,14 @@ pub const LONG_USE: Duration = Duration::from_secs(2 * 60 * 60);
 impl Moment {
     /// Responde a un clic: no cuenta para la pausa entre frases.
     pub fn is_answer(self) -> bool {
-        matches!(self, Self::Click | Self::Dizzy)
+        matches!(self, Self::Click | Self::Dizzy | Self::Petted)
     }
 
     /// Si toca hablar. `since` es el tiempo desde la última frase; `None` si no ha dicho ninguna.
     pub fn speaks(self, since: Option<Duration>, random: u64) -> bool {
         match self {
             Self::Click => random.is_multiple_of(3),
-            Self::Dizzy => random.is_multiple_of(2),
+            Self::Dizzy | Self::Petted => random.is_multiple_of(2),
             _ => since.is_none_or(|since| since >= GAP),
         }
     }
@@ -39,52 +41,73 @@ impl Moment {
     /// Una frase al azar; `character` es la carpeta de la mascota.
     pub fn phrase(self, character: &str, random: u64) -> &'static str {
         let food = match character {
-            "panda" => "¡Bambú!",
-            "axolotl" => "¡Gambita!",
-            "capybara" => "¡Sandía!",
-            "fox" => "¡Muslito!",
-            "raccoon" => "¡Galleta!",
-            cat if cat.starts_with("cat_") => "¡Pescadito!",
-            _ => "¡Qué rico!",
+            "panda" => ("¡Bambú!", "Bamboo!"),
+            "axolotl" => ("¡Gambita!", "Shrimp!"),
+            "capybara" => ("¡Sandía!", "Watermelon!"),
+            "fox" => ("¡Muslito!", "Drumstick!"),
+            "raccoon" => ("¡Galleta!", "Cookie!"),
+            cat if cat.starts_with("cat_") => ("¡Pescadito!", "Fishy!"),
+            _ => ("¡Qué rico!", "Yummy!"),
         };
-        let phrases: &[&'static str] = match self {
+        let phrases: &[(&'static str, &'static str)] = match self {
             Self::Music => &[
-                "¡Qué temazo!",
-                "¡A bailar!",
-                "¡Súbelo!",
-                "¡Esta me gusta!",
-                "¡Dale ritmo!",
+                ("¡Qué temazo!", "What a tune!"),
+                ("¡A bailar!", "Let's dance!"),
+                ("¡Súbelo!", "Turn it up!"),
+                ("¡Esta me gusta!", "I love this one!"),
+                ("¡Dale ritmo!", "Feel the beat!"),
             ],
             Self::Video => &[
-                "¿Me haces sitio?",
-                "¡Palomitas listas!",
-                "¿Qué vemos hoy?",
-                "¡Silencio, que empieza!",
+                ("¿Me haces sitio?", "Make some room?"),
+                ("¡Palomitas listas!", "Popcorn's ready!"),
+                ("¿Qué vemos hoy?", "What are we watching?"),
+                ("¡Silencio, que empieza!", "Shh, it's starting!"),
             ],
             Self::Waking => &[
-                "¡Has vuelto!",
-                "Cinco minutitos más…",
-                "Soñaba contigo",
-                "¿Me he dormido?",
+                ("¡Has vuelto!", "You're back!"),
+                ("Cinco minutitos más…", "Five more minutes…"),
+                ("Soñaba contigo", "I dreamt about you"),
+                ("¿Me he dormido?", "Did I fall asleep?"),
             ],
-            Self::Eating => &["¡Ñam!", "¡Qué hambre!", "¿Quieres un poco?", food, food],
+            Self::Eating => &[
+                ("¡Ñam!", "Nom!"),
+                ("¡Qué hambre!", "I'm so hungry!"),
+                ("¿Quieres un poco?", "Want some?"),
+                food,
+                food,
+            ],
             Self::Rest => &[
-                "Llevas 2 horas, ¿descansas?",
-                "¿Estiramos las patas?",
-                "¿Un vasito de agua?",
+                ("Llevas 2 horas, ¿descansas?", "2 hours already. Break?"),
+                ("¿Estiramos las patas?", "Shall we stretch?"),
+                ("¿Un vasito de agua?", "A glass of water?"),
             ],
-            Self::Late => &["¿No tienes sueño?", "Es tardísimo…", "¿Nos vamos a dormir?"],
+            Self::Late => &[
+                ("¿No tienes sueño?", "Aren't you sleepy?"),
+                ("Es tardísimo…", "It's so late…"),
+                ("¿Nos vamos a dormir?", "Bedtime?"),
+            ],
             Self::Click => &[
-                "¡Jeje!",
-                "¡Otra vez!",
-                "¡Hola!",
-                "¡Cosquillas!",
-                "¡Aquí estoy!",
+                ("¡Jeje!", "Hehe!"),
+                ("¡Otra vez!", "Again!"),
+                ("¡Hola!", "Hi!"),
+                ("¡Cosquillas!", "That tickles!"),
+                ("¡Aquí estoy!", "Here I am!"),
             ],
-            Self::Dizzy => &["Todo da vueltas…", "¡Para, para!", "Veo estrellitas…"],
+            Self::Petted => &[
+                ("¡Qué gustito!", "That feels nice!"),
+                ("Más, más…", "More, more…"),
+                ("Ahí, ahí…", "Right there…"),
+                ("¡Mimos!", "Cuddles!"),
+            ],
+            Self::Dizzy => &[
+                ("Todo da vueltas…", "Everything is spinning…"),
+                ("¡Para, para!", "Stop, stop!"),
+                ("Veo estrellitas…", "I see stars…"),
+            ],
         };
         // Los bits altos: con los bajos se decide si habla.
-        phrases[(random >> 32) as usize % phrases.len()]
+        let (spanish, english) = phrases[(random >> 32) as usize % phrases.len()];
+        tr(spanish, english)
     }
 }
 
@@ -92,10 +115,10 @@ impl Moment {
 pub fn greeting(hour: u16, name: &str, party: Option<&str>, random: u64) -> String {
     let hello = match hour {
         _ if let Some(hello) = party => hello,
-        _ if random.is_multiple_of(3) => "¡Hola",
-        6..12 => "¡Buenos días",
-        12..20 => "¡Buenas tardes",
-        _ => "¡Buenas noches",
+        _ if random.is_multiple_of(3) => tr("¡Hola", "Hi"),
+        6..12 => tr("¡Buenos días", "Good morning"),
+        12..20 => tr("¡Buenas tardes", "Good afternoon"),
+        _ => tr("¡Buenas noches", "Good evening"),
     };
     if name.is_empty() {
         format!("{hello}!")

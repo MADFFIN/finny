@@ -2,13 +2,15 @@ use crate::{
     autostart, bubble,
     character::{self, Character},
     config::Config,
-    dialogs, game, media,
+    dialogs, game,
+    lang::{self, tr},
+    media,
     music::Rules,
     party::{self, Costume},
     phrases::{self, Moment},
     position, show_error,
     sprite::Sprite,
-    state::{self, Clicks, Reaction, Sound, State, Step},
+    state::{self, Clicks, Reaction, Sound, State, Step, Strokes},
     tray, twitch,
     update::Updater,
 };
@@ -64,6 +66,9 @@ const DANCE_MS: u32 = 8000;
 /// Lo mínimo entre dos comandos del chat, para que uno muy rápido no lo vuelva loco.
 const REQUEST_GAP: Duration = Duration::from_secs(5);
 
+/// Filas del dibujo, desde arriba, donde cuenta como acariciarle la cabeza.
+const HEAD_ROWS: i32 = 44;
+
 /// Llega del hilo multimedia cuando cambia lo que suena (`wparam` es un `Sound`).
 const WM_SOUND: u32 = WM_APP + 2;
 /// Hay una versión nueva descargada y comprobada.
@@ -101,7 +106,11 @@ struct App {
     stage: Cell<HWND>,
     /// Hay una ventana abierta preguntando algo.
     asking: Cell<bool>,
-    scale: usize,
+    /// Píxeles de pantalla por cada píxel del dibujo.
+    scale: Cell<usize>,
+    /// El tamaño elegido en el menú. Si no existe, vale el de `finny.toml`.
+    size_file: PathBuf,
+    language_file: PathBuf,
     sleep_after: Duration,
     state: Cell<State>,
     /// El estado que se ve: tarda en llegar a `state` lo que tarda en sacar o guardar las cosas.
@@ -110,14 +119,14 @@ struct App {
     /// Lo que hace un momento en vez de la animación de su estado.
     reaction: Cell<Option<Reaction>>,
     clicks: Cell<Clicks>,
+    strokes: Cell<Strokes>,
     /// Lo último que hizo por su cuenta.
     last_action: Cell<Option<Reaction>>,
     /// El fotograma que se ve, ya ampliado y con el disfraz, y lo que este añade por arriba.
     shown: RefCell<Sprite>,
     above: Cell<usize>,
-    /// El disfraz de hoy, si hay fiesta y no los ha apagado.
+    /// El disfraz de hoy, si hay fiesta.
     costume: RefCell<Option<Costume>>,
-    costumes_off: PathBuf,
     /// Fotogramas vistos de la animación actual; sigue contando al repetirse.
     frame: Cell<usize>,
     sound: Cell<Sound>,
@@ -152,12 +161,11 @@ pub fn run(config: Config, root: &Path) -> std::result::Result<(), Box<dyn Error
     let character_file = root.join("character.txt");
     let position_file = root.join("position.txt");
     let character = Character::load_saved(&character_file)?;
+    let size_file = root.join("size.txt");
+    let scale = saved_size(&size_file).unwrap_or(config.scale);
     unsafe {
         let first = &character.animation(State::Awake).frames[0];
-        let (width, height) = (
-            (first.width * config.scale) as i32,
-            (first.height * config.scale) as i32,
-        );
+        let (width, height) = ((first.width * scale) as i32, (first.height * scale) as i32);
         let saved = position::load(&position_file);
         let app = App {
             character: RefCell::new(character),
@@ -177,19 +185,21 @@ pub fn run(config: Config, root: &Path) -> std::result::Result<(), Box<dyn Error
             bubble: RefCell::new(None),
             stage: Cell::default(),
             asking: Cell::new(false),
-            scale: config.scale,
+            scale: Cell::new(scale),
+            size_file,
+            language_file: root.join("language.txt"),
             sleep_after: config.sleep_after(),
             state: Cell::new(State::Awake),
             pose: Cell::new(State::Awake),
             step: Cell::new(None),
             reaction: Cell::new(None),
             clicks: Cell::default(),
+            strokes: Cell::default(),
             last_action: Cell::new(None),
             frame: Cell::new(0),
             shown: RefCell::new(Sprite::blank(0, 0)),
             above: Cell::new(0),
             costume: RefCell::new(None),
-            costumes_off: root.join("costumes_off.txt"),
             sound: Cell::new(Sound::Silence),
             games: game::Detector::new(config.games),
             game_checks: Cell::new(0),
@@ -292,7 +302,7 @@ pub fn run(config: Config, root: &Path) -> std::result::Result<(), Box<dyn Error
                 updater.just_updated()
             });
             if updated {
-                say(hwnd, app, "¡Me he actualizado!");
+                say(hwnd, app, tr("¡Me he actualizado!", "I'm up to date!"));
             } else {
                 welcome(hwnd, app);
             }
@@ -321,24 +331,27 @@ unsafe fn switch_character(
         // Puede tener otro tamaño: que siga entero en su sitio.
         go_home(hwnd, app)?;
     }
-    fs::write(&app.character_file, id).map_err(|e| format!("No puedo recordarlo: {e}").into())
+    fs::write(&app.character_file, id)
+        .map_err(|e| format!("{}: {e}", tr("No puedo recordarlo", "I can't remember it")).into())
 }
 
 /// Saluda. La primera vez pregunta antes el nombre y la mascota.
 unsafe fn welcome(hwnd: HWND, app: &App) {
     unsafe {
         if !app.name_file.exists() {
-            say(hwnd, app, "¡Hola! Soy Finny");
+            say(hwnd, app, tr("¡Hola! Soy Finny", "Hi! I'm Finny"));
             let name = ask(app, || dialogs::ask_name(hwnd, "")).unwrap_or_default();
             if !IsWindow(Some(hwnd)).as_bool() {
                 return; // se ha cerrado Finny, no la pregunta: que la repita la próxima vez
             }
             // Cerrar la ventana también es una respuesta: no se vuelve a preguntar.
             save_name(app, &name);
+            let hello = tr("¡Encantado", "Nice to meet you");
+            let question = tr("¿Qué mascota quieres?", "Which pet do you want?");
             let heading = if name.is_empty() {
-                "¡Encantado! ¿Qué mascota quieres?".into()
+                format!("{hello}! {question}")
             } else {
-                format!("¡Encantado, {name}! ¿Qué mascota quieres?")
+                format!("{hello}, {name}! {question}")
             };
             choose_character(hwnd, app, &heading);
         }
@@ -348,7 +361,7 @@ unsafe fn welcome(hwnd: HWND, app: &App) {
 
 unsafe fn greet(hwnd: HWND, app: &App) {
     let hour = unsafe { GetLocalTime() }.wHour;
-    let hello = app.costume.borrow().as_ref().map(|c| c.party.hello);
+    let hello = app.costume.borrow().as_ref().map(|c| c.party.hello());
     let text = phrases::greeting(hour, &load_name(app), hello, random());
     unsafe { say(hwnd, app, &text) };
 }
@@ -361,7 +374,10 @@ fn load_name(app: &App) -> String {
 
 fn save_name(app: &App, name: &str) {
     if let Err(error) = fs::write(&app.name_file, name) {
-        show_error(&format!("No puedo recordar el nombre: {error}"));
+        show_error(&format!(
+            "{}: {error}",
+            tr("No puedo recordar el nombre", "I can't remember the name")
+        ));
     }
 }
 
@@ -419,7 +435,10 @@ fn toggle(off_file: &Path) {
         fs::write(off_file, "")
     };
     if let Err(error) = result {
-        show_error(&format!("No puedo guardar el cambio: {error}"));
+        show_error(&format!(
+            "{}: {error}",
+            tr("No puedo guardar el cambio", "I can't save the change")
+        ));
     }
 }
 
@@ -438,7 +457,7 @@ unsafe fn say(hwnd: HWND, app: &App, text: &str) {
             Some(costume) => costume.headroom(character.small_hat),
             None => character.animation(State::Awake).headroom() as i32,
         };
-        finny.top += headroom * app.scale as i32;
+        finny.top += headroom * app.scale.get() as i32;
         let area = monitor_area(MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST));
         match bubble::compose(finny, area, text, bubble_scale(app)) {
             Ok((place, cloud)) => {
@@ -465,7 +484,7 @@ unsafe fn hide_bubble(hwnd: HWND, app: &App) {
 }
 
 fn bubble_scale(app: &App) -> usize {
-    app.scale.clamp(2, 4)
+    app.scale.get().clamp(2, 4)
 }
 
 /// Dibuja a Finny y su nube en la ventana que se ve.
@@ -527,7 +546,11 @@ unsafe fn choose_character(hwnd: HWND, app: &App, heading: &str) {
     if entry.id != current
         && let Err(error) = unsafe { switch_character(hwnd, app, entry.id) }
     {
-        show_error(&format!("Problema con «{}»: {error}", entry.name));
+        show_error(&format!(
+            "{} «{}»: {error}",
+            tr("Problema con", "Problem with"),
+            entry.name
+        ));
     }
 }
 
@@ -541,14 +564,16 @@ unsafe fn open_menu(hwnd: HWND, app: &App) {
         let autostart = autostart::is_enabled();
         let options = tray::Options {
             twitch: app.twitch.borrow().is_some(),
-            costumes: !app.costumes_off.exists(),
+            size: app.scale.get(),
             autostart,
             updates: app.updater.as_ref().map(|_| !app.updates_off.exists()),
         };
         match tray::show_menu(hwnd, options) {
-            Ok(Some(tray::Choice::Character)) => {
-                choose_character(hwnd, app, "¿Qué mascota quieres?")
-            }
+            Ok(Some(tray::Choice::Character)) => choose_character(
+                hwnd,
+                app,
+                tr("¿Qué mascota quieres?", "Which pet do you want?"),
+            ),
             Ok(Some(tray::Choice::Name)) => {
                 let current = load_name(app);
                 if let Some(name) = ask(app, || dialogs::ask_name(hwnd, &current)) {
@@ -559,13 +584,30 @@ unsafe fn open_menu(hwnd: HWND, app: &App) {
             Ok(Some(tray::Choice::Twitch)) => choose_channel(hwnd, app),
             Ok(Some(tray::Choice::Autostart)) => {
                 if let Err(error) = autostart::set(!autostart) {
-                    show_error(&format!("No puedo cambiar el arranque: {error}"));
+                    show_error(&format!(
+                        "{}: {error}",
+                        tr(
+                            "No puedo cambiar el arranque",
+                            "I can't change the startup setting"
+                        )
+                    ));
                 }
             }
-            Ok(Some(tray::Choice::Costumes)) => {
-                toggle(&app.costumes_off);
-                change_costume(app);
-                show_frame(hwnd, app, app.frame.get());
+            Ok(Some(tray::Choice::Size(scale))) => {
+                if let Err(error) = resize(hwnd, app, scale) {
+                    let problem = tr("No puedo cambiar el tamaño", "I can't change the size");
+                    show_error(&format!("{problem}: {error}"));
+                }
+            }
+            Ok(Some(tray::Choice::Language(english))) => {
+                if let Err(error) = lang::save(&app.language_file, english) {
+                    let problem = tr(
+                        "No puedo recordar el idioma",
+                        "I can't remember the language",
+                    );
+                    show_error(&format!("{problem}: {error}"));
+                }
+                greet(hwnd, app);
             }
             Ok(Some(tray::Choice::Updates)) => toggle(&app.updates_off),
             Ok(Some(tray::Choice::Exit)) => {
@@ -586,7 +628,10 @@ unsafe fn choose_channel(hwnd: HWND, app: &App) {
     };
     let channel = twitch::channel(&text);
     if channel.is_none() && !text.is_empty() {
-        show_error("Eso no parece un canal de Twitch. Escribe solo su nombre.");
+        show_error(tr(
+            "Eso no parece un canal de Twitch. Escribe solo su nombre.",
+            "That doesn't look like a Twitch channel. Type only its name.",
+        ));
         return;
     }
     let saved = match &channel {
@@ -595,7 +640,10 @@ unsafe fn choose_channel(hwnd: HWND, app: &App) {
         None => Ok(()),
     };
     if let Err(error) = saved {
-        show_error(&format!("No puedo recordar el canal: {error}"));
+        show_error(&format!(
+            "{}: {error}",
+            tr("No puedo recordar el canal", "I can't remember the channel")
+        ));
         return;
     }
     app.greet_chat.set(channel.is_some());
@@ -636,7 +684,7 @@ unsafe fn obey(hwnd: HWND, app: &App, request: twitch::Request) {
             twitch::Request::Do(reaction) => {
                 react(hwnd, app, reaction);
                 if reaction == Reaction::Waving {
-                    say(hwnd, app, "¡Hola, chat!");
+                    say(hwnd, app, tr("¡Hola, chat!", "Hi, chat!"));
                 }
             }
         }
@@ -724,11 +772,43 @@ unsafe fn bottom_right(width: i32, height: i32) -> Result<POINT> {
     })
 }
 
+/// El tamaño guardado en `file`, si hay uno válido.
+fn saved_size(file: &Path) -> Option<usize> {
+    let size = fs::read_to_string(file).ok()?.trim().parse().ok()?;
+    (1..=16).contains(&size).then_some(size)
+}
+
+/// Cambia el tamaño sin mover los pies del sitio y lo recuerda para la próxima vez.
+unsafe fn resize(hwnd: HWND, app: &App, scale: usize) -> std::result::Result<(), Box<dyn Error>> {
+    if scale == app.scale.get() {
+        return Ok(());
+    }
+    unsafe {
+        let (mut old, mut new) = (RECT::default(), RECT::default());
+        GetWindowRect(hwnd, &mut old)?;
+        hide_bubble(hwnd, app);
+        app.scale.set(scale);
+        show_frame(hwnd, app, app.frame.get());
+        if app.saved.get().is_some() {
+            GetWindowRect(hwnd, &mut new)?;
+            let grown = new.right - new.left - (old.right - old.left);
+            let p = POINT {
+                x: old.left - grown / 2,
+                y: old.bottom - (new.bottom - new.top),
+            };
+            move_to(hwnd, app, p);
+            drop_here(hwnd, app)?;
+        } else {
+            go_home(hwnd, app)?;
+        }
+    }
+    Ok(fs::write(&app.size_file, scale.to_string())?)
+}
+
 /// Se pone el disfraz de hoy o se lo quita. Devuelve si ha empezado otra fiesta con el puesto.
 unsafe fn change_costume(app: &App) -> bool {
     let today = unsafe { GetLocalTime() };
-    let party =
-        party::on(today.wYear, today.wMonth, today.wDay).filter(|_| !app.costumes_off.exists());
+    let party = party::on(today.wYear, today.wMonth, today.wDay);
     let before = app.costume.borrow().as_ref().map(|costume| costume.party);
     if party == before {
         return false;
@@ -753,7 +833,10 @@ unsafe fn show_frame(hwnd: HWND, app: &App, mut index: usize) {
     if let Some(reaction) = app.reaction.get() {
         let reacting = reaction_of(reaction);
         let end = reaction.rounds().map(|n| n * reacting.frames.len());
-        if end.is_some_and(|end| index >= end) {
+        // Sigue mientras lo sigan acariciando.
+        let petting =
+            reaction == Reaction::Petted && app.strokes.get().petting(unsafe { GetTickCount() });
+        if end.is_some_and(|end| index >= end) && !petting {
             app.reaction.set(None);
             index = 0;
         }
@@ -804,8 +887,9 @@ unsafe fn show_frame(hwnd: HWND, app: &App, mut index: usize) {
         duration_ms = animation.durations_ms[index] * 7 / 10;
     }
     let frame = &animation.frames[index];
+    let scale = app.scale.get();
     unsafe {
-        let sprite = Sprite::scaled(&frame.pixels, frame.width, app.scale);
+        let sprite = Sprite::scaled(&frame.pixels, frame.width, scale);
         // Con 0 no recibiría el ratón.
         if let Err(error) = draw(hwnd, &sprite, None, 1) {
             eprintln!("no se pudo dibujar: {error}");
@@ -815,8 +899,8 @@ unsafe fn show_frame(hwnd: HWND, app: &App, mut index: usize) {
                 let falling = std::ptr::eq(animation, &character.cheering).then_some(index);
                 let head = animation.heads[index];
                 let (dressed, above) = costume.dress(frame, head, character.small_hat, falling);
-                let sprite = Sprite::scaled(&dressed.pixels, dressed.width, app.scale);
-                (sprite, above * app.scale)
+                let sprite = Sprite::scaled(&dressed.pixels, dressed.width, scale);
+                (sprite, above * scale)
             }
             None => (sprite, 0),
         };
@@ -903,6 +987,30 @@ unsafe fn clicked(hwnd: HWND, app: &App) {
     }
 }
 
+/// El ratón pasa por encima sin pulsar nada.
+unsafe fn stroked(hwnd: HWND, app: &App, x: i32, y: i32) {
+    let scale = app.scale.get() as i32;
+    // Jugando se mueve mucho el ratón sin pensar en Finny.
+    if y >= HEAD_ROWS * scale || app.gaming.get() {
+        return;
+    }
+    let now = unsafe { GetMessageTime() } as u32;
+    let mut strokes = app.strokes.get();
+    strokes.add(now, x, 6 * scale);
+    app.strokes.set(strokes);
+    if !strokes.petting(now) {
+        return;
+    }
+    unsafe {
+        update_state(hwnd, app); // si dormía, que despierte antes
+        let busy = |reaction: Reaction| reaction.is_answer() || reaction == Reaction::Waking;
+        if !app.reaction.get().is_some_and(busy) {
+            react(hwnd, app, Reaction::Petted);
+            chat(hwnd, app, Moment::Petted);
+        }
+    }
+}
+
 /// Escucha lo que suena en su propio hilo, para que una aplicación lenta no congele a Finny.
 fn watch_sound(hwnd: HWND, rules: Rules) {
     let hwnd = hwnd.0 as usize; // `HWND` no puede pasar a otro hilo, pero `PostMessageW` sí lo admite
@@ -962,7 +1070,11 @@ unsafe fn give_tip(hwnd: HWND, app: &App) {
         return;
     }
     app.hidden_by.set(None);
-    unsafe { say(hwnd, app, "¿No me viste? Usa pantalla completa en ventana") };
+    let tip = tr(
+        "¿No me viste? Usa pantalla completa en ventana",
+        "Didn't see me? Try windowed fullscreen",
+    );
+    unsafe { say(hwnd, app, tip) };
     if let Err(error) = fs::write(&app.tip_file, "") {
         eprintln!("no se pudo recordar el aviso: {error}");
     }
@@ -1147,7 +1259,11 @@ extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM)
                 if let Some(request) = twitch::requested(wparam.0) {
                     obey(hwnd, app, request);
                 } else if wparam.0 == twitch::JOINED && app.greet_chat.take() {
-                    say(hwnd, app, "¡Ya leo tu chat!");
+                    say(
+                        hwnd,
+                        app,
+                        tr("¡Ya leo tu chat!", "I can read your chat now!"),
+                    );
                 }
             }),
             // Con el PC suspendido no se está usando.
@@ -1164,6 +1280,11 @@ extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM)
                 SetCapture(hwnd);
             }),
             WM_MOUSEMOVE => with_app(|app| {
+                if app.grab.get().is_none() {
+                    let (x, y) = (lparam.0 as i16, (lparam.0 >> 16) as i16);
+                    stroked(hwnd, app, x as i32, y as i32);
+                    return;
+                }
                 let mut cursor = POINT::default();
                 if let Some(grab) = app.grab.get()
                     && GetCursorPos(&mut cursor).is_ok()

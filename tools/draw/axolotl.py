@@ -145,4 +145,4 @@ GA=[game(),game(l=1),game(),game(r=1),game(tongue=True,w=-2),game(tongue=True,r=
 GM=[game(-1,0,music=True,d=-2),game(0,1,l=1,music=True,notes=[(49,1)],d=3,w=-2),game(1,0,music=True,d=-2,w=-4),game(0,1,r=1,music=True,notes=[(1,1)],d=3,w=-2)]
 if __name__=='__main__':
     i=C();head(i);ys=[y for _,y in i.g];ay=(56-(max(ys)-min(ys)+1))//2-min(ys)
-    i.g={(x,y+ay):k for (x,y),k in i.g.items() if 0<=x<56};export('axolotl',[AW,SL,DA,WA,GA,GM]+o.reactions(o.react,lying,6)+o.idles(o.react,o.eating,base.shrimp)+o.transitions(o.step,-1)+[o.cheering(o.react)],i,56)
+    i.g={(x,y+ay):k for (x,y),k in i.g.items() if 0<=x<56};export('axolotl',[AW,SL,DA,WA,GA,GM]+o.reactions(o.react,lying,6)+o.idles(o.react,o.eating,base.shrimp)+o.transitions(o.step,-1)+[o.cheering(o.react),o.petted(o.react,6)],i,56)

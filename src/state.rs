@@ -69,6 +69,8 @@ pub enum Reaction {
     Stretching,
     Hopping,
     Eating,
+    /// Le pasan el ratón por la cabeza.
+    Petted,
 }
 
 /// Lo que hace por su cuenta cuando está despierto y tranquilo.
@@ -101,7 +103,7 @@ impl Reaction {
     pub fn is_answer(self) -> bool {
         matches!(
             self,
-            Self::Happy | Self::Dizzy | Self::Dragged | Self::Landing
+            Self::Happy | Self::Dizzy | Self::Dragged | Self::Landing | Self::Petted
         )
     }
 
@@ -137,6 +139,52 @@ impl Clicks {
         }
         self.count = 0;
         Reaction::Dizzy
+    }
+}
+
+/// Cambios de sentido seguidos que son una caricia, y cuánto puede pasar entre uno y otro.
+const PET_TURNS: u32 = 3;
+const TURN_GAP_MS: u32 = 500;
+
+/// Sigue al ratón por encima de la cabeza para saber si lo está acariciando.
+#[derive(Clone, Copy, Default)]
+pub struct Strokes {
+    /// Hasta dónde ha llegado en el sentido en el que va.
+    end: i32,
+    leftwards: bool,
+    last_ms: u32,
+    turns: u32,
+}
+
+impl Strokes {
+    /// Apunta dónde está el ratón en `now_ms`; moverse menos de `least` no es cambiar de sentido.
+    pub fn add(&mut self, now_ms: u32, x: i32, least: i32) {
+        let back = if self.leftwards {
+            x - self.end
+        } else {
+            self.end - x
+        };
+        if back <= 0 {
+            self.end = x;
+        } else if back >= least {
+            self.turns = if self.recent(now_ms) {
+                self.turns + 1
+            } else {
+                1
+            };
+            self.last_ms = now_ms;
+            self.end = x;
+            self.leftwards = !self.leftwards;
+        }
+    }
+
+    /// Si lo está acariciando.
+    pub fn petting(&self, now_ms: u32) -> bool {
+        self.turns >= PET_TURNS && self.recent(now_ms)
+    }
+
+    fn recent(&self, now_ms: u32) -> bool {
+        now_ms.wrapping_sub(self.last_ms) <= TURN_GAP_MS
     }
 }
 
@@ -263,6 +311,41 @@ mod tests {
         assert_eq!((&quick[..4], quick[4]), (&happy[..4], Reaction::Dizzy));
         // Después de marearse vuelve a contar desde cero.
         assert_eq!(add([21_300, 21_400, 21_500, 21_600, 30_000]), happy);
+    }
+
+    #[test]
+    fn stroking_the_head_is_petting_but_passing_by_is_not() {
+        let petted = |moves: &[(u32, i32)]| {
+            let mut strokes = Strokes::default();
+            moves.iter().any(|&(now, x)| {
+                strokes.add(now, x, 12);
+                strokes.petting(now)
+            })
+        };
+        assert!(petted(&[
+            (9000, 20),
+            (9100, 60),
+            (9300, 25),
+            (9500, 60),
+            (9700, 20)
+        ]));
+        // De largo, muy despacio o con el pulso regular.
+        assert!(!petted(&[(9000, 0), (9050, 40), (9100, 80), (9150, 110)]));
+        assert!(!petted(&[
+            (9000, 60),
+            (9600, 20),
+            (10200, 60),
+            (10800, 20),
+            (11400, 60)
+        ]));
+        assert!(!petted(&[
+            (9000, 50),
+            (9050, 45),
+            (9100, 50),
+            (9150, 44),
+            (9200, 50),
+            (9250, 45)
+        ]));
     }
 
     #[test]

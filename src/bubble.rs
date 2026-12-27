@@ -170,7 +170,14 @@ mod tests {
 
     #[test]
     fn long_phrases_fit_in_the_usual_size() {
-        for phrase in ["Llevas 2 horas, ¿descansas?", "¡Buenas noches, M4DFFIN!"] {
+        let phrases = [
+            "Llevas 2 horas, ¿descansas?",
+            "¡Buenas noches, M4DFFIN!",
+            "2 hours already. Break?",
+            "Everything is spinning…",
+            "I can read your chat now!",
+        ];
+        for phrase in phrases {
             let (width, height) = size(&unsafe { render(phrase).unwrap() });
             assert!(width <= usual_size(1).0, "{phrase}: {width}");
             assert_eq!(height, usual_size(1).1);

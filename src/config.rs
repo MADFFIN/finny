@@ -1,4 +1,4 @@
-use crate::{game, music};
+use crate::{game, lang::tr, music};
 use serde::{Deserialize, de::DeserializeOwned};
 use std::{error::Error, fs, path::Path, time::Duration};
 
@@ -38,11 +38,17 @@ impl Config {
 
     fn validate(&self) -> Result<(), &'static str> {
         if !(1..=16).contains(&self.scale) {
-            return Err("«scale» debe estar entre 1 y 16.");
+            return Err(tr(
+                "«scale» debe estar entre 1 y 16.",
+                "“scale” must be between 1 and 16.",
+            ));
         }
         // Un día como máximo; también descarta `nan`, `inf` y negativos.
         if !(self.sleep_after_minutes > 0.0 && self.sleep_after_minutes <= 1440.0) {
-            return Err("«sleep_after_minutes» debe ser mayor que 0 y como mucho 1440.");
+            return Err(tr(
+                "«sleep_after_minutes» debe ser mayor que 0 y como mucho 1440.",
+                "“sleep_after_minutes” must be above 0 and at most 1440.",
+            ));
         }
         self.music.validate()
     }
@@ -53,9 +59,15 @@ impl Config {
 }
 
 fn read_toml<T: DeserializeOwned>(file: &Path) -> Result<T, Box<dyn Error>> {
-    let text =
-        fs::read_to_string(file).map_err(|e| format!("No puedo leer {}: {e}", file.display()))?;
-    Ok(toml::from_str(&text).map_err(|e| format!("Error en {}:\n{e}", file.display()))?)
+    let text = fs::read_to_string(file).map_err(|e| {
+        format!(
+            "{} {}: {e}",
+            tr("No puedo leer", "I can't read"),
+            file.display()
+        )
+    })?;
+    Ok(toml::from_str(&text)
+        .map_err(|e| format!("{} {}:\n{e}", tr("Error en", "Error in"), file.display()))?)
 }
 
 #[cfg(test)]

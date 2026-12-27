@@ -1,6 +1,7 @@
+use crate::lang::{is_english, tr};
 use windows::{
     Win32::{Foundation::*, UI::Shell::*, UI::WindowsAndMessaging::*},
-    core::{Result, w},
+    core::{HSTRING, Result, w},
 };
 
 /// Mensaje que recibe la ventana cuando se usa el ratón sobre el icono.
@@ -36,18 +37,29 @@ pub enum Choice {
     Character,
     Name,
     Twitch,
-    Costumes,
+    /// Píxeles de pantalla por cada píxel del dibujo.
+    Size(usize),
+    /// Si es en inglés.
+    Language(bool),
     Autostart,
     Updates,
     Exit,
 }
 
+/// Tamaños que se ofrecen; en `finny.toml` se puede poner otro.
+const SIZES: [(usize, &str, &str); 4] = [
+    (1, "Pequeño", "Small"),
+    (2, "Mediano", "Medium"),
+    (3, "Grande", "Large"),
+    (4, "Muy grande", "Extra large"),
+];
+
 /// Lo que está activado en el menú.
 pub struct Options {
     /// Está leyendo un chat.
     pub twitch: bool,
-    /// Se disfraza en las fiestas.
-    pub costumes: bool,
+    /// Como en `Choice::Size`.
+    pub size: usize,
     pub autostart: bool,
     /// `None` si esta copia no se actualiza sola: no sale en el menú.
     pub updates: Option<bool>,
@@ -58,19 +70,48 @@ pub unsafe fn show_menu(hwnd: HWND, options: Options) -> Result<Option<Choice>> 
     unsafe {
         let menu = CreatePopupMenu()?;
         let check = |on| MF_STRING | if on { MF_CHECKED } else { MF_UNCHECKED };
-        AppendMenuW(menu, MF_STRING, 1, w!("Elegir mascota…"))?;
-        AppendMenuW(menu, MF_STRING, 2, w!("Cambiar nombre…"))?;
-        AppendMenuW(menu, check(options.twitch), 6, w!("Chat de Twitch…"))?;
+        let add = |menu, flags, id, spanish, english| {
+            AppendMenuW(menu, flags, id, &HSTRING::from(tr(spanish, english)))
+        };
+        add(menu, MF_STRING, 1, "Elegir mascota…", "Choose pet…")?;
+        add(menu, MF_STRING, 2, "Cambiar nombre…", "Change name…")?;
+        let twitch = check(options.twitch);
+        add(menu, twitch, 6, "Chat de Twitch…", "Twitch chat…")?;
         AppendMenuW(menu, MF_SEPARATOR, 0, None)?;
-        let costumes = check(options.costumes);
-        AppendMenuW(menu, costumes, 7, w!("Disfrazarse en las fiestas"))?;
+        // Los submenús se destruyen con el menú.
+        let sizes = CreatePopupMenu()?;
+        for (size, spanish, english) in SIZES {
+            add(
+                sizes,
+                check(size == options.size),
+                10 + size,
+                spanish,
+                english,
+            )?;
+        }
+        add(menu, MF_POPUP, sizes.0 as usize, "Tamaño", "Size")?;
+        let languages = CreatePopupMenu()?;
+        let english = is_english();
+        add(languages, check(!english), 20, "Español", "Español")?;
+        add(languages, check(english), 21, "English", "English")?;
+        let title = "Idioma / Language"; // que lo encuentre quien no entienda el otro
+        add(menu, MF_POPUP, languages.0 as usize, title, title)?;
         let autostart = check(options.autostart);
-        AppendMenuW(menu, autostart, 3, w!("Arrancar con Windows"))?;
+        add(
+            menu,
+            autostart,
+            3,
+            "Arrancar con Windows",
+            "Start with Windows",
+        )?;
         if let Some(updates) = options.updates {
-            AppendMenuW(menu, check(updates), 4, w!("Actualizar automáticamente"))?;
+            let (spanish, english) = ("Actualizar automáticamente", "Update automatically");
+            add(menu, check(updates), 4, spanish, english)?;
         }
         AppendMenuW(menu, MF_SEPARATOR, 0, None)?;
-        AppendMenuW(menu, MF_STRING, 5, w!("Salir"))?;
+        let version = concat!("Finny ", env!("CARGO_PKG_VERSION"));
+        add(menu, MF_GRAYED, 0, version, version)?;
+        add(menu, MF_STRING, 5, "Salir", "Quit")?;
         let mut cursor = POINT::default();
         GetCursorPos(&mut cursor)?;
         // Windows exige el foco para que el menú se cierre al hacer clic fuera.
@@ -85,7 +126,9 @@ pub unsafe fn show_menu(hwnd: HWND, options: Options) -> Result<Option<Choice>> 
             4 => Some(Choice::Updates),
             5 => Some(Choice::Exit),
             6 => Some(Choice::Twitch),
-            7 => Some(Choice::Costumes),
+            size @ 11..=14 => Some(Choice::Size(size as usize - 10)),
+            20 => Some(Choice::Language(false)),
+            21 => Some(Choice::Language(true)),
             _ => None,
         })
     }

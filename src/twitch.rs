@@ -23,13 +23,18 @@ pub enum Request {
 pub const JOINED: usize = usize::MAX;
 
 /// Lo que se escribe en el chat y lo que hace.
-const COMMANDS: [(&str, Request); 6] = [
+const COMMANDS: [(&str, Request); 11] = [
     ("!baila", Request::Dance),
     ("!saluda", Request::Do(Reaction::Waving)),
     ("!salta", Request::Do(Reaction::Hopping)),
     ("!come", Request::Do(Reaction::Eating)),
     ("!estirate", Request::Do(Reaction::Stretching)),
     ("!estírate", Request::Do(Reaction::Stretching)),
+    ("!dance", Request::Dance),
+    ("!wave", Request::Do(Reaction::Waving)),
+    ("!jump", Request::Do(Reaction::Hopping)),
+    ("!eat", Request::Do(Reaction::Eating)),
+    ("!stretch", Request::Do(Reaction::Stretching)),
 ];
 
 /// Twitch da señales de vida cada 5 minutos: con más silencio, la conexión se ha perdido.
@@ -202,6 +207,7 @@ mod tests {
             ))?)
         };
         assert_eq!(said("!baila"), Some(Request::Dance));
+        assert_eq!(said("!dance"), Some(Request::Dance));
         assert_eq!(said("!Salta porfa"), Some(Request::Do(Reaction::Hopping)));
         assert_eq!(said("!ESTÍRATE"), Some(Request::Do(Reaction::Stretching)));
         for text in [
