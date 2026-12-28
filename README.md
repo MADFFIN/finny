@@ -2,9 +2,9 @@
 
 Una mascota de escritorio en pixel art para Windows, por M4DFFIN.
 
-![Las 11 mascotas de Finny](docs/mascotas.png)
+![Las 20 mascotas de Finny](docs/mascotas.png)
 
-Baila con tu música, ve vídeos con gafas 3D, juega cuando juegas y se duerme si te vas. Y se disfraza en tu cumpleaños, Año Nuevo, San Valentín, Pascua, Halloween, Día de Muertos y Navidad. Hay 11 mascotas.
+Baila con tu música, ve vídeos con gafas 3D, juega cuando juegas y se duerme si te vas. Y se disfraza en tu cumpleaños, Año Nuevo, San Valentín, Pascua, Halloween, Día de Muertos y Navidad. Hay 20 mascotas: diez gatos, cinco perros, un panda, un ajolote, un capibara, un mapache y un zorro.
 
 ## Instalar
 

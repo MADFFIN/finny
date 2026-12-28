@@ -509,7 +509,7 @@ mod tests {
 
     #[test]
     fn the_grid_keeps_three_rows_at_most() {
-        for (count, expected) in [(1, 4), (11, 4), (12, 4), (13, 5), (30, 10)] {
+        for (count, expected) in [(1, 4), (11, 4), (12, 4), (13, 5), (20, 7), (30, 10)] {
             assert_eq!(columns(count), expected);
             assert!(count.div_ceil(columns(count)) <= 3);
         }

@@ -66,7 +66,7 @@ def spiral(turn):
     g=['.###.','#...#','#.#.#','#.##.','#....']
     for _ in range(turn%4): g=[''.join(q) for q in zip(*g[::-1])]
     return {(x,y) for y in range(5) for x in range(5) if g[y][x]=='#'}
-def eyes_from(shut,opened,eyes,cx,cy,dx,dy,K):
+def eyes_from(shut,opened,eyes,cx,cy,dx,dy,K,dark=False):
     """Ojos a medias (`half`) o mareados (un número) a partir de la cabeza con los ojos cerrados y abiertos."""
     if eyes=='half':
         g=dict(opened.g)
@@ -75,10 +75,10 @@ def eyes_from(shut,opened,eyes,cx,cy,dx,dy,K):
         for x in range(cx-2,cx+4):
             for q in(x,55-x): g[(q+dx,cy+dy)]=K
         return g
-    g=dict(shut.g)
+    g=dict(shut.g);WH=(255,255,255,255)  # `dark`: en una cara blanca, espiral blanca sobre fondo oscuro
     for f in(lambda z:z,m):
         e=ell(cx+.5,cy+.5,3.5,3.6)
-        for ps,k in((outline(e),K),(e,(255,255,255,255)),({(cx-2+x,cy-2+y) for x,y in spiral(eyes)},K)):
+        for ps,k in((outline(e),K),(e,K if dark else WH),({(cx-2+x,cy-2+y) for x,y in spiral(eyes)},WH if dark else K)):
             for x,y in f(ps): g[(x+dx,y+dy)]=k
     return g
 def note(x,y): return {(x+2,y+i) for i in range(6)}|{(x+3,y),(x+4,y+1),(x+3,y+1),(x+4,y+2)}|{(x,y+5),(x+1,y+5),(x,y+6),(x+1,y+6),(x+1,y+4),(x+2,y+6)}
@@ -130,6 +130,11 @@ def drumstick(c,eaten,dy,front=False):
     b=c.part({(x,y+dy) for x in range(26,30) for y in range(40,51)}|{(x,y+dy) for x in(23,24,25,26,29,30,31,32) for y in(49,50,51)}|{(x,52+dy) for x in(24,25,30,31)},(255,250,238,255));low(c,b,1,(206,190,170,255))
     t=c.part({p for p in c.el(27.5,37+dy,6.6,5.6,0,2.2)|poly([(22,38+dy),(33,38+dy),(29.6,45.6+dy),(25.4,45.6+dy)]) if p[1]>=32+eaten+dy},(164,84,42,255));low(c,t,2,(120,54,28,255))
     c.fill({(24,35+dy),(24,36+dy),(25,34+dy),(25,35+dy),(24,37+dy)}&t,(232,160,96,255))
+def bone(c,eaten,dy,front=False):
+    if not front: return
+    ends={p for x in(24.6,30.4) for y in(34,50) for p in c.el(x,y+dy,2.7,2.7)}
+    b=c.part({p for p in ends|{(x,y+dy) for x in range(25,31) for y in range(34,51)} if p[1]>=31+eaten+dy},(255,250,238,255));low(c,b,1,(206,190,170,255))
+    c.fill({(x,y) for x,y in b if x>=30 and 37<=y-dy<=47},(226,212,194,255))
 def cookie(c,eaten,dy,front=False):
     if front: return
     t=c.part({p for p in c.el(27.5,39.5+dy,7.4,7.4) if p[1]>=32+eaten+dy},(226,172,102,255));low(c,t,1,(182,124,64,255))

@@ -20,7 +20,7 @@ Una mascota de escritorio en pixel art que reacciona a lo que pasa en el PC. El 
 | Estados | Por orden: jugando (con cascos si suena música), bailando con música, viendo un vídeo si se reproduce otra cosa, dormido tras 5 minutos inactivo y, si no, despierto |
 | Tiempo para dormirse | 5 minutos, configurable |
 | Navegador | Prudente: solo baila con señales claras de música. Listas ampliables en la configuración |
-| Personajes | Panda (el inicial), ajolote, capibara, mapache, zorro y gato en seis pelajes: calicó, esmoquin, gris, naranja, negro y siamés. Se eligen en una ventana que los enseña dibujados, desde la bandeja, y se recuerda en `character.txt` |
+| Personajes | Panda (el inicial), ajolote, capibara, mapache, zorro, diez gatos (atigrado, bicolor, blanco, calicó, esfinge, esmoquin, gris, naranja, negro y siamés) y cinco perros (carlino, dálmata, golden, husky y shiba). Se eligen en una ventana que los enseña dibujados, desde la bandeja, y se recuerda en `character.txt` |
 | Bienvenida | La primera vez pregunta el nombre y la mascota. Cerrar las ventanas vale como respuesta. El nombre se guarda en `name.txt`, solo en el PC, y se cambia desde la bandeja |
 | Saludo | Al abrirse, una nube dice «¡Hola, nombre!» 5 segundos. No recibe clics ni foco, se quita al arrastrar a Finny y no sale con un juego delante |
 | Salir | Icono en la bandeja del sistema |

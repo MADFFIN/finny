@@ -47,6 +47,7 @@ impl Moment {
             "fox" => ("¡Muslito!", "Drumstick!"),
             "raccoon" => ("¡Galleta!", "Cookie!"),
             cat if cat.starts_with("cat_") => ("¡Pescadito!", "Fishy!"),
+            dog if dog.starts_with("dog_") => ("¡Huesito!", "Bone!"),
             _ => ("¡Qué rico!", "Yummy!"),
         };
         let phrases: &[(&'static str, &'static str)] = match self {

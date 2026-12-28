@@ -1,4 +1,4 @@
-"""El zorro, el mapache, el capibara y los gatos. Para otro pelaje, añade una entrada a `CATS` y a `FOLDERS`."""
+"""El zorro, el mapache, el capibara y los gatos. Para otro pelaje, añade una entrada a `CATS` y a `FOLDERS`. Los perros están en `dogs.py`."""
 import math
 from functools import partial
 import base,side,panda as o
@@ -7,7 +7,9 @@ from base import C,poly,m,outline,ell,low,over,note,zed,centered,export
 WH=(255,255,255,255);ID=lambda z:z
 CLS={o.K:'K',o.B:'B',o.N:'N',o.W:'W',o.S:'S'}
 def h(s): return tuple(int(s[i:i+2],16) for i in(0,2,4))+(255,)
-class Sp: pass
+class Sp:
+    # lo que solo cambian algunos: segundo ojo, patas, comida, y cómo pintar el cuerpo tumbado, el perfil y las colas
+    eye2=foot=food=lie=marks=side=tail=lie_tail=side_tail=None;big_ears=dark_dizzy=False
 def sp(**k):
     s=Sp();s.__dict__.update({a:(h(b) if isinstance(b,str) and len(b)==6 else b) for a,b in k.items()});return s
 def put(c,s,col,K):
@@ -39,12 +41,13 @@ def cat_eyes(c,s,eyes='open'):
     if eyes not in('open','left','right'): return closed(c,s,eyes)
     k={'left':-1,'right':1}.get(eyes,0)
     for f in(ID,m):
-        e=ell(18.5,21.5,3.2,3.7,2.4);c.fill(f(outline(e)),s.ring);c.fill(f(e),s.eye)
-    for x in(17+k,35+k): c.fill({(x+a,y) for a in range(4) for y in range(19,25)}-{(x,24),(x+3,24)},s.K);c.fill({(x,19),(x+1,19),(x,20),(x+1,20)},WH);c.fill({(x+2,23)},s.eye)
+        e=ell(18.5,21.5,3.2,3.7,2.4);c.fill(f(outline(e)),s.ring);c.fill(f(e),s.eye2 if f is m and s.eye2 else s.eye)
+    for x in(17+k,35+k): c.fill({(x+a,y) for a in range(4) for y in range(19,25)}-{(x,24),(x+3,24)},s.K);c.fill({(x,19),(x+1,19),(x,20),(x+1,20)},WH);c.fill({(x+2,23)},s.eye2 if x>28 and s.eye2 else s.eye)
 def cat_head(c,s,eyes='open',mouth='w'):
     ear=poly([(9.5,17),(9.5,4.5),(11.5,3),(22,10.5),(20,17)])
     inn=poly([(12,15),(12,8),(18.5,12.5),(17,16)])
     H=ell(27.5,21.8,18.4,12.6,2.35)
+    if s.big_ears: ear,inn,H=poly([(9,20),(5.5,4),(8,2.4),(23,11),(20,18)]),poly([(11.5,17),(8.8,7),(19,12.5),(17,16)]),ell(27.5,22,17,12.4,2.25)
     for f in(ID,m): put(c,f(ear),(s.ear2 if f is m and s.ear2 else s.ear),s.K);c.fill(f(inn),s.inn)
     face(c,s,H)
     if s.mask: s.mask(c,H)
@@ -137,7 +140,37 @@ def cal_pat(part,p,z):
     if part=='arm': return ORG if x>30 and y<41 else BLK if x<20 and 37<y<47 else None
     if part=='foot' and x>36 and y<55: return BLK
     if part=='torso' and x<24 and y<42: return ORG
+# el atigrado y el atigrado y blanco: de dos gatos de verdad
+LT=h('fffaf4');BR,GR,TAN=h('33291f'),h('2f2822'),h('c4a880')
+def fur_lines(c,H,col):
+    s=set()
+    for f in(ID,m): s|=f({(x,y) for x,y0,y1 in((27,9,14),(24,9,15),(23,9,13),(20,10,14),(19,10,13)) for y in range(y0,y1)}|{(x,y) for y in(18,22,26) for x in range(9,13)}|{(13,19),(13,23),(14,19),(13,27)})
+    c.fill(s&H,col)
+def tab_mask(c,H):
+    fur_lines(c,H,BR)
+    for f in(ID,m): c.fill(f({(x,16) for x in range(16,21)}|{(15,17),(21,17)}|{(x,27) for x in range(15,20)})&H,h('d9bc8e'))
+def duo_mask(c,H):
+    c.fill({p for p in H if p[1]<17-abs(p[0]-27.5)*.45+p[0]%3},h('55473a'));fur_lines(c,H,GR)
+    for f in(ID,m): c.fill(f({(x,16) for x in range(16,21)}|{(15,17),(21,17)}|{(x,26) for x in range(15,21)}|{(x,27) for x in range(16,20)})&H,TAN)
+    # la franja sube por un lado de la nariz y se abre en el hocico
+    c.fill({p for p in H if 13<=p[1]<24 and 28<=p[0]<29.5+(p[1]-13)*.28 or p[1]>=22 and abs(p[0]-27.5)<(p[1]-19.5)*1.5},LT)
+    c.fill({p for p in H if p[1]>=32 and (p[0],p[1]+2) not in H and abs(p[0]-27.5)<16},h('d6cdca'))
+    c.fill(ell(26.2,22.8,2,2.6),h('80664c'));c.fill({(32,26),(33,26),(32,27)},h('b08a5c'))
+def white_paws(col,shade,line,whole=False):
+    """Rayas y patas blancas; con `whole`, una de delante es blanca entera y el pecho sube por ese lado."""
+    def pat(part,p,z):
+        x,y=min(p[0],55-p[0]),p[1]
+        if part=='foot' or part=='arm' and whole and p[0]>30: return col if z=='B' else shade
+        if part=='torso': return (col if z=='B' else shade) if whole and p[0]>21 else None
+        if y>=45: return col
+        if x<14 and (y+x//3)%4==0: return line
+    return pat
+def nude_mask(c,H): c.fill({(x,12) for x in range(23,33)}|{(x,14) for x in range(21,35)}|{(x,16) for x in range(25,31)},h('cf9a8c'))
 CATS=dict(
+ atigrado=cat(K='1e1712',B='a5835a',N='7d6143',W='fffaf4',S='ddd0c0',muz='ecd6b2',inn='d9a48c',nose='b4604e',eye='b9c04a',whi='fff6e6',foot=LT,mask=tab_mask,pat=white_paws(LT,h('d8cec4'),BR)),
+ bicolor=cat(K='1a1410',B='917a60',N='6b5845',W='fffaf4',S='d6cdca',ear=h('6b5845'),inn='d8a890',nose='d9835f',eye='a8cc9c',whi='fffaf4',foot=LT,mask=duo_mask,pat=white_paws(LT,h('d2cbce'),GR,True)),
+ blanco=cat(K='2a2630',B='fbf9f6',N='d8d2da',W='ffffff',S='e2dde6',inn='f6b0b8',nose='f08c98',eye='5ab4f0',eye2=h('f2c230'),whi='b9b0bc'),
+ esfinge=cat(K='3a2226',B='ecbfae',N='cf9a8c',W='f8d9cc',S='e2b5a6',muz='f8d9cc',inn='e88f8c',nose='c8686c',eye='6cc4d8',whi='ecbfae',big_ears=True,mask=nude_mask),
  negro=cat(B='3d3a48',N='292633',W='4b4857',S='3d3a48',inn='8a6478',nose='1a1622',eye='ffd23c',mouth='120f18',whi='8c889c'),
  naranja=cat(K='3a1a10',B='f0963e',N='cf7026',W='fff0dc',S='ecd0ae',muz='fff0dc',eye='8cc84a',whi='fff0dc',**tabby(h('c4601c'))),
  siames=cat(K='2a1a1a',B='f3e4cc',N='d8c0a0',W='fbf2e2',S='e2cfb2',ear='5a3c34',inn='9a6c64',nose='2a1a1a',eye='5ab4f0',mouth='1c1010',whi='f3e4cc',mask=sia_mask,pat=socks(h('5a3c34'),41)),
@@ -146,13 +179,13 @@ CATS=dict(
  gris=cat(B='9a9ca8',N='75778a',W='e6e6ec',S='c2c3ce',muz='e6e6ec',eye='a4d65a',whi='f4f4f8',**tabby(h('5c5e70'))),
 )
 CATS['calico'].ear,CATS['calico'].ear2=ORG,BLK
-DARKF,DARKS=h('3f2624'),h('5a3c34');TB=dict(naranja=h('c4601c'),gris=h('5c5e70'));LT=h('fbfaf8')
+DARKF,DARKS=h('3f2624'),h('5a3c34');TB=dict(naranja=h('c4601c'),gris=h('5c5e70'));SNOW=h('fbfaf8')
 COON.mouth=COON.K;FOX.mouth=FOX.K;CAP.mouth=CAP.K
 COON.paw=lambda d,r:h('47424f') if d>7 else None
 FOX.paw=lambda d,r:DARKF if d>6 else None
 CAP.paw=None
 CATS['siames'].paw=lambda d,r:DARKS if d>5 else None
-CATS['esmoquin'].paw=lambda d,r:LT if d>8 else None
+CATS['esmoquin'].paw=lambda d,r:SNOW if d>8 else None
 CATS['calico'].paw=lambda d,r:(ORG if d<5 else None) if r else (BLK if 4<d<9 else None)
 for k in TB: CATS[k].paw=lambda d,r,col=TB[k]: col if 5<=d<6 or 8.5<=d<9.5 else None
 COON.tcol=lambda t:COON.M if min(9,int(t*10))%2 else None
@@ -161,6 +194,19 @@ CAP.tcol=None
 CATS['siames'].tcol=lambda t:DARKS
 CATS['calico'].tcol=lambda t:BLK if t>.6 else ORG if t>.3 else None
 for k in TB: CATS[k].tcol=lambda t,col=TB[k]: col if int(t*13)%3==2 else None
+def banded(col,tip): return lambda t:col if t>tip or int(t*13)%3==2 else None
+def body_lines(col): return lambda c,b:c.fill({p for p in b if p[0]%4==0 and (p[0]<12 or p[0]>43)},col)
+def side_lines(col): return lambda c,H:c.fill(({(x,y) for x,y1 in((21,14),(24,15),(28,15),(31,14)) for y in range(9,y1)}|{(x,y) for y in(19,23) for x in range(9,14)})&H,col)
+TAB,DUO=CATS['atigrado'],CATS['bicolor']
+TAB.paw=lambda d,r:LT if d>8 else BR if 3<=d<4 or 5.5<=d<6.5 else None
+DUO.paw=lambda d,r:LT if r or d>8 else GR if 3<=d<4 or 5.5<=d<6.5 else None
+TAB.tcol,DUO.tcol=banded(BR,.8),banded(GR,.75);TAB.lie=body_lines(BR);TAB.marks=side_lines(BR)
+def duo_lie(c,b): body_lines(GR)(c,b);c.fill({p for p in b if p[0]>44},LT)
+def duo_marks(c,H):
+    c.fill({p for p in H if p[1]<16-abs(p[0]-26)*.3+p[0]%3},h('55473a'));side_lines(GR)(c,H);c.fill({(x,16) for x in range(33,39)}|{(x,26) for x in range(33,38)},TAN)
+    c.fill({p for p in H if p[1]>=28+max(0,33-p[0])*.45 or p[0]>39 and p[1]>=16 or p[0]>36 and p[1]>=26},LT);c.fill(ell(44,23.6,2,1.8)&H,h('80664c'))
+DUO.lie,DUO.marks=duo_lie,duo_marks
+CATS['esfinge'].marks=lambda c,H:c.fill(({(x,12) for x in range(25,35)}|{(x,14) for x in range(27,37)})&H,h('cf9a8c'))
 def tubet(pts,rad):
     s={};n=70
     for i in range(n+1):
@@ -182,6 +228,7 @@ def paint_tail(c,s,T):
 FT=lambda t:2.6*(1-t)**2+2*8.2*t*(1-t)+1.2*t*t
 def tail(c,s,w=0):
     if s is CAP: return
+    if s.tail: return s.tail(c,s,w)
     if s in(FOX,COON): T=tubet([(41,54),(53,57),(50+w*.4,44),(48.5+w,33)],FT)
     else: T=tubet([(41,55.5),(55,57),(52.5,45),(44.5-w,40),(51.5+w,32)],lambda t:2.4-.6*t)
     paint_tail(c,s,T)
@@ -214,7 +261,7 @@ def arm(c,s,pose,right,dy=0,tx=0):
 def head(c,s,dx=0,dy=0,eyes='open',mouth='w',fruit=0,hat=None):
     if eyes=='half' or isinstance(eyes,int):
         a,b=C(),C();head(a,s,dx,dy,'shut',mouth,fruit);head(b,s,dx,dy,'open',mouth,fruit)
-        c.g.update(base.eyes_from(a,b,eyes,16 if s is CAP else 18,20 if s is CAP else 21,dx,dy,s.K));return
+        c.g.update(base.eyes_from(a,b,eyes,16 if s is CAP else 18,20 if s is CAP else 21,dx,dy,s.K,s.dark_dizzy));return
     t=C()
     if s is CAP:
         s.head(t,s,'open' if eyes=='happy' else eyes,'w' if mouth=='open' else mouth,False)
@@ -283,12 +330,15 @@ def lying(s,eyes,mouth,up):
     c=C();b=ell(27.5,51-up*.5,24.3,8.6,2.4);put(c,b,s.B,s.K);c.fill({p for p in b if p[1]>54},s.N)
     if s is CATS['calico']: c.fill({p for p in b if p[0]<14},BLK);c.fill({p for p in b if p[0]>44},ORG)
     if s in(CATS['naranja'],CATS['gris']): c.fill({p for p in b if p[0]%4==0 and (p[0]<12 or p[0]>43)},TB['gris' if s is CATS['gris'] else 'naranja'])
+    if s.lie: s.lie(c,b)
     head(c,s,0,23-up,eyes,mouth)
     paw=s.paw(9.5,False) if s.paw else None;paw=paw if s in(FOX,COON,CATS['siames'],CATS['esmoquin']) else None
+    paw=s.foot or paw
     for f in(ID,m):
         w=f(ell(12.5,55,6,2.6,2.4));put(c,w,paw or s.B,s.K);c.fill({p for p in w if p[1]>56},paw or s.N)
     # la cola lo tapa por delante
-    if s in(FOX,COON): paint_tail(c,s,tubet([(51,44),(58,58),(34,57),(11,54)],lambda t:2+12*t*(1-t)*.8+1.0*t))
+    if s.lie_tail: s.lie_tail(c,s)
+    elif s in(FOX,COON): paint_tail(c,s,tubet([(51,44),(58,58),(34,57),(11,54)],lambda t:2+12*t*(1-t)*.8+1.0*t))
     elif s is not CAP: paint_tail(c,s,tubet([(51,47),(58,58),(40,57.5),(24,56)],lambda t:2.1-.4*t))
     return c
 def react(s,lift=0,dx=0,dy=0,eyes='happy',mouth='open',L='down',R='down',kick=(0,0),hearts=()):
@@ -325,13 +375,15 @@ def eating(s,food,eaten,dy=0,up=0,eyes='open',mouth='w'):
 def side_mouth(c,s,x,y): c.fill({(x,y),(x-1,y+1),(x-2,y+1),(x-3,y)},s.mouth)
 def side_cat(s,c):
     near,far=poly([(9.5,17),(10,4.5),(12,3),(22.5,10.5),(20.5,17)]),poly([(31,13),(39,3),(41,4.5),(43,17)])
+    if s.big_ears: near,far=poly([(8.5,20),(5.5,4),(8,2.4),(23.5,11),(20.5,18)]),poly([(31,13),(42,2.4),(44.5,4),(44,18)])
     put(c,far,s.ear2 or (s.ear if s.ear!=s.B else s.N),s.K);put(c,near,s.ear,s.K);c.fill(poly([(12.5,15),(13,8),(19,12.5),(17.5,16)]),s.inn)
     H=ell(26.5,21.8,17.4,12.6,2.35)|ell(41.5,27.2,5.4,4.6);side.skull(c,H,s.B,s.N)
     if s is CATS['negro'] or s.muz: c.fill(ell(41.5,28,5,3.4)&H,s.muz or s.W)
     if s is CATS['siames']: c.fill(ell(40,24.5,8.6,8.4)&H,h('6b4a40'));c.fill(ell(42,26.5,6,5.4)&H,h('533730'))
-    if s is CATS['esmoquin']: c.fill({p for p in H if p[1]>=26 and p[0]>58-p[1]},LT)
+    if s is CATS['esmoquin']: c.fill({p for p in H if p[1]>=26 and p[0]>58-p[1]},SNOW)
     if s is CATS['calico']: c.fill({p for p in H if (p[0]-13)**2/130+(p[1]-13)**2/95<1},ORG);c.fill({p for p in H if (p[0]-37)**2/70+(p[1]-10)**2/45<1},BLK)
     if s in(CATS['naranja'],CATS['gris']): c.fill({(x,y) for x,y1 in((22,14),(26,15),(30,14)) for y in range(9,y1)}&H|{(x,y) for y in(19,23) for x in range(9,14)}&H,TB['gris' if s is CATS['gris'] else 'naranja'])
+    if s.marks: s.marks(c,H)
     side.eye(c,35.5,21,3,3.7,s.eye);c.fill({(45,25),(46,25),(47,25),(46,26)},s.nose);side_mouth(c,s,45,29);c.fill({(37,27),(36,27),(35,26),(37,29),(36,29),(35,30)},s.whi)
 def side_fox(s,c):
     put(c,poly([(31,13),(39.5,1.6),(41.5,3),(43,17)]),s.K2,s.K)
@@ -352,24 +404,29 @@ def side_capy(s,c):
     c.fill({(47,22),(46,22),(46,23)},s.K);side_mouth(c,s,47,29);c.fill(ell(33,26.5,2.2,1.3),s.P);orange(c,s)
 def side_tail(s,c,wag):
     if s is CAP: return
+    if s.side_tail: return s.side_tail(c,s,wag)
     if s in(FOX,COON): T=tubet([(16,51),(3,56),(5+wag*.4,44),(7+wag,35)],lambda t:FT(t)*.86)
     else: T=tubet([(17,51),(2,54),(4,44),(10+wag,40),(4-wag,33)],lambda t:2.4-.6*t)
     paint_tail(c,s,{p:t for p,t in T.items() if p[0]>0})
 def side_look(s):
-    foot=s.pat and s.pat('foot',(20,50),'B') or s.B
+    foot=s.foot or s.pat and s.pat('foot',(20,50),'B') or s.B
     if s is CAP: foot=h('7a4e30')
     if s in(CATS['naranja'],CATS['gris']): foot=s.B
     if s is CATS['negro']: foot=s.W
-    paw=foot if s in(FOX,COON,CATS['siames'],CATS['esmoquin'],CATS['negro']) else s.B
+    paw=foot if s.foot or s in(FOX,COON,CATS['siames'],CATS['esmoquin'],CATS['negro']) else s.B
     def torso(c,t,dy):
         if s is CATS['calico']: c.fill({p for p in t if p[0]<24 and p[1]<46+dy},ORG)
-    head_={FOX:side_fox,COON:side_coon,CAP:side_capy}.get(s,side_cat)
+        if s.lie: s.lie(c,t)
+    head_={FOX:side_fox,COON:side_coon,CAP:side_capy}.get(s,s.side or side_cat)
     return dict(fur=s.B,shade=s.N,belly=s.W,foot=foot,paw=paw,limb=s.B,head=partial(head_,s),tail=partial(side_tail,s),torso=torso)
 FOOD={FOX:base.drumstick,COON:base.cookie,CAP:base.melon}  # los demás, gatos: pescado
 def build(s):
     setup(s);cap=s is CAP
     AW=[awake(s),awake(s,'shut',-1),awake(s,'open',-2),awake(s,'left',-2)]
     SL=[asleep(s,0,[zed(46,14,4)]),asleep(s,1,[zed(43,13,4),zed(48,4,6)])]
+    walks=side.both(side_look(s),27,6 if cap else 14)
+    if s.eye2:  # hacia la izquierda se le ve el otro ojo
+        for f in walks[0]: f.g={p:s.eye2 if k==s.eye else k for p,k in f.g.items()}
     n=lambda *a:a
     if cap: # casi no se inmuta; la mandarina bota
         DA=[dance(s,-1,0,'down','mid','L',[(49,3)],0),dance(s,0,2,'down','down',None,[(50,1)],0),dance(s,1,0,'mid','down','R',[(2,3)],0),dance(s,0,2,'down','down',None,[(1,1)],0),dance(s,0,0,'mid','mid',None,[(1,4),(49,4)],0),dance(s,0,2,'down','down',None,[(1,2),(49,2)],0)]
@@ -377,10 +434,12 @@ def build(s):
     WA=[watch(s),watch(s,'hold',1,'gulp',1,-2),watch(s,'eat',1,'w',1),watch(s,'hold',0,'chew',1),watch(s,'hold',1,'chew',1,-1),watch(s,'hold',0,'chew',1),watch(s,'hold',1,'chew',1,-1)]
     GA=[game(s),game(s,l=1),game(s),game(s,r=1),game(s,tongue=True,w=-2),game(s,tongue=True,r=1,w=-2),game(s,-1,0,tongue=True,tilt=-1,w=-3),game(s,1,0,tongue=True,tilt=1),game(s,eyes='shut')]
     GM=[game(s,-1,0,music=True,w=1),game(s,0,1,l=1,music=True,w=-2,notes=[(49,1)]),game(s,1,0,music=True,w=-4),game(s,0,1,r=1,music=True,w=-2,notes=[(1,1)])]
-    return [AW,SL,DA,WA,GA,GM]+o.reactions(partial(react,s),lambda *a:fin(lying(s,*a),s),5)+o.idles(partial(react,s),partial(eating,s),FOOD.get(s,base.fish))+o.transitions(partial(step,s),1 if cap else -1)+[o.cheering(partial(react,s)),o.petted(partial(react,s),5)]+side.both(side_look(s),27,6 if cap else 14)+[o.meal(partial(react,s),partial(eating,s),base.cake)]
+    return [AW,SL,DA,WA,GA,GM]+o.reactions(partial(react,s),lambda *a:fin(lying(s,*a),s),5)+o.idles(partial(react,s),partial(eating,s),s.food or FOOD.get(s,base.fish))+o.transitions(partial(step,s),1 if cap else -1)+[o.cheering(partial(react,s)),o.petted(partial(react,s),5)]+walks+[o.meal(partial(react,s),partial(eating,s),base.cake)]
 # carpeta de cada uno en `characters`
-FOLDERS=dict(raccoon=COON,fox=FOX,capybara=CAP,cat_black=CATS['negro'],cat_orange=CATS['naranja'],cat_siamese=CATS['siames'],cat_tuxedo=CATS['esmoquin'],cat_calico=CATS['calico'],cat_gray=CATS['gris'])
-if __name__=='__main__':
-    for folder,s in FOLDERS.items():
-        animations=build(s);i=C();head(i,s);size=44 if s in(FOX,COON) else 38
+FOLDERS=dict(raccoon=COON,fox=FOX,capybara=CAP,cat_black=CATS['negro'],cat_orange=CATS['naranja'],cat_siamese=CATS['siames'],cat_tuxedo=CATS['esmoquin'],cat_calico=CATS['calico'],cat_gray=CATS['gris'],
+ cat_tabby=CATS['atigrado'],cat_tabby_white=CATS['bicolor'],cat_white=CATS['blanco'],cat_sphynx=CATS['esfinge'])
+def export_all(folders):
+    for folder,s in folders.items():
+        animations=build(s);i=C();head(i,s);size=46 if s.big_ears else 38 if s in CATS.values() or s is CAP else 44
         export(folder,animations,centered(i,size),size,0 if s is CAP else 1)
+if __name__=='__main__': export_all(FOLDERS)

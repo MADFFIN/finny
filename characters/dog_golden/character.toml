@@ -1,0 +1,107 @@
+# Cada animación es un PNG con sus fotogramas en fila, de izquierda a derecha.
+# `durations_ms` lleva un número por fotograma: cuántos milisegundos se ve.
+# Todos los fotogramas del personaje deben medir lo mismo.
+# `icon.png` es el icono de la bandeja.
+# `name` es el nombre que sale al elegir mascota y `name_en`, el mismo en inglés.
+
+name = "Perro golden"
+name_en = "Golden retriever"
+
+[awake]
+image = "awake.png"
+durations_ms = [3500, 130, 2600, 900]
+
+[asleep]
+image = "asleep.png"
+durations_ms = [1400, 1400]
+
+[dancing]
+image = "dancing.png"
+durations_ms = [230, 130, 230, 130, 260, 130]
+
+[watching]
+image = "watching.png"
+durations_ms = [4300, 180, 320, 190, 190, 190, 190]
+
+[gaming]
+image = "gaming.png"
+durations_ms = [900, 140, 300, 140, 600, 140, 420, 420, 130]
+
+# Jugando con música.
+[gaming_music]
+image = "gaming_music.png"
+durations_ms = [260, 200, 260, 200]
+
+# Reacciones. Al hacerle clic.
+[happy]
+image = "happy.png"
+durations_ms = [110, 110, 140, 100, 130, 110, 120, 450]
+
+# Al hacerle muchos clics seguidos. Da tres vueltas.
+[dizzy]
+image = "dizzy.png"
+durations_ms = [110, 110, 110, 110, 110, 110, 110, 110]
+
+# Mientras se arrastra, sin parar.
+[dragged]
+image = "dragged.png"
+durations_ms = [140, 140, 140, 140]
+
+# Al soltarlo.
+[landing]
+image = "landing.png"
+durations_ms = [120, 90, 90, 300]
+
+# Al volver después de dormirse.
+[waking]
+image = "waking.png"
+durations_ms = [600, 450, 450, 250, 200, 250, 750, 350, 250]
+
+# Lo que hace solo cada cierto tiempo. Mirar a los lados.
+[looking]
+image = "looking.png"
+durations_ms = [800, 130, 800, 130]
+
+# Saludar.
+[waving]
+image = "waving.png"
+durations_ms = [150, 170, 170, 170, 170, 170, 200]
+
+# Estirarse y bostezar.
+[stretching]
+image = "stretching.png"
+durations_ms = [350, 250, 500, 500, 250, 500]
+
+# Un saltito.
+[hopping]
+image = "hopping.png"
+durations_ms = [130, 100, 150, 100, 130, 300]
+
+# Comer.
+[eating]
+image = "eating.png"
+durations_ms = [700, 300, 200, 200, 200, 300, 200, 200, 200, 700]
+
+# Al pasarle el ratón por la cabeza. Se repite mientras dura.
+[petted]
+image = "petted.png"
+durations_ms = [160, 140, 260, 140, 160, 140, 260, 140]
+
+# Sacar lo que usa, antes de empezar. Para guardarlo, lo hace al revés y más rápido.
+[headphones]
+image = "headphones.png"
+durations_ms = [130, 130, 260, 110, 150, 260]
+
+# Las palomitas y las gafas.
+[popcorn]
+image = "popcorn.png"
+durations_ms = [220, 130, 240, 320, 200, 130, 200]
+
+[controller]
+image = "controller.png"
+durations_ms = [130, 110, 260, 120, 130, 240]
+
+# El mando, con los audífonos ya puestos.
+[controller_music]
+image = "controller_music.png"
+durations_ms = [130, 110, 260, 120, 130, 240]
